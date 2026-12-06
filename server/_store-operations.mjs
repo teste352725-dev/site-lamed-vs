@@ -154,6 +154,21 @@ function normalizeCollectionSchedules(entries) {
     });
 }
 
+// Abertura automática da loja: data e hora em que a loja fechada abre sozinha.
+function normalizeOpenAt(value) {
+  if (!value) return "";
+  const raw = typeof value?.toDate === "function" ? value.toDate() : new Date(value);
+  return Number.isNaN(raw.getTime()) ? "" : raw.toISOString();
+}
+
+// A loja está aberta se marcada como aberta ou se o horário de abrir já chegou.
+export function storeOpenNow(operations, now = Date.now()) {
+  const normalized = mergeStoreOperationsWithDefaults(operations);
+  if (normalized.publicStoreEnabled !== false) return true;
+  const openAt = normalized.publicStoreOpenAt ? Date.parse(normalized.publicStoreOpenAt) : 0;
+  return Boolean(openAt && now >= openAt);
+}
+
 export function mergeStoreOperationsWithDefaults(rawValue) {
   const defaults = getDefaultStoreOperations();
   const raw = rawValue && typeof rawValue === "object" ? rawValue : {};
@@ -161,6 +176,7 @@ export function mergeStoreOperationsWithDefaults(rawValue) {
   return {
     ...defaults,
     publicStoreEnabled: sanitizeBoolean(raw.publicStoreEnabled, defaults.publicStoreEnabled),
+    publicStoreOpenAt: normalizeOpenAt(raw.publicStoreOpenAt),
     maintenanceMode: sanitizeBoolean(raw.maintenanceMode, defaults.maintenanceMode),
     maintenanceTitle: sanitizePlainText(raw.maintenanceTitle, 120) || defaults.maintenanceTitle,
     maintenanceBody: sanitizePlainText(raw.maintenanceBody, 400) || defaults.maintenanceBody,
@@ -183,17 +199,22 @@ export async function getStoreOperations(db = getAdminDb()) {
 export function isPublicStorefrontBlocked(operations, isAdmin = false) {
   if (isAdmin) return false;
   const normalized = mergeStoreOperationsWithDefaults(operations);
-  return normalized.maintenanceMode || normalized.publicStoreEnabled === false;
+  return normalized.maintenanceMode || !storeOpenNow(normalized);
 }
 
 export async function saveStoreOperationsConfig(db, payload, adminUid) {
   const normalized = mergeStoreOperationsWithDefaults(payload);
+  // Só guarda o horário de abrir se a loja estiver fechada e o horário for no futuro.
+  if (normalized.publicStoreEnabled !== false || !normalized.publicStoreOpenAt || Date.parse(normalized.publicStoreOpenAt) <= Date.now()) {
+    normalized.publicStoreOpenAt = "";
+  }
   const safeAdminUid = sanitizePlainText(adminUid, 128);
   const savedAt = new Date().toISOString();
 
   await db.collection("site_config").doc(STORE_OPERATIONS_DOC_ID).set({
     kind: "store_operations",
     publicStoreEnabled: normalized.publicStoreEnabled,
+    publicStoreOpenAt: normalized.publicStoreOpenAt,
     maintenanceMode: normalized.maintenanceMode,
     maintenanceTitle: normalized.maintenanceTitle,
     maintenanceBody: normalized.maintenanceBody,

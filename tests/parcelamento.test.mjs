@@ -28,3 +28,15 @@ test("tamanhos próprios da peça", () => {
   assert.deepEqual(tamanhosDaPeca({ tamanhos: ["1 ano", " 2  anos ", "2 anos", ""] }), ["1 ano", "2 anos"]);
   assert.deepEqual(tamanhosDaPeca({}), []);
 });
+
+import { storeOpenNow, isPublicStorefrontBlocked } from "../server/_store-operations.mjs";
+test("loja fechada com horário marcado abre sozinha na hora", () => {
+  const abre = "2026-12-07T13:00:00.000Z"; // 07/12 10:00 em Brasília
+  const ops = { publicStoreEnabled: false, publicStoreOpenAt: abre };
+  assert.equal(storeOpenNow(ops, Date.parse(abre) - 60000), false);
+  assert.equal(storeOpenNow(ops, Date.parse(abre)), true);
+  assert.equal(storeOpenNow({ publicStoreEnabled: false }, Date.parse(abre)), false);
+  assert.equal(storeOpenNow({ publicStoreEnabled: true }), true);
+  assert.equal(isPublicStorefrontBlocked({ publicStoreEnabled: false, publicStoreOpenAt: "2020-01-01T00:00:00Z" }), false);
+  assert.equal(isPublicStorefrontBlocked({ publicStoreEnabled: false, publicStoreOpenAt: "2099-01-01T00:00:00Z" }), true);
+});

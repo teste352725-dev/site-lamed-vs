@@ -17,6 +17,7 @@ const storeOperationsElements = {
     runNowBtn: document.getElementById('run-store-operations-now'),
     form: document.getElementById('store-operations-form'),
     publicStoreEnabled: document.getElementById('store-operations-public-enabled'),
+    publicStoreOpenAt: document.getElementById('store-operations-open-at'),
     maintenanceMode: document.getElementById('store-operations-maintenance-mode'),
     maintenanceTitle: document.getElementById('store-operations-maintenance-title'),
     maintenanceBody: document.getElementById('store-operations-maintenance-body'),
@@ -98,6 +99,7 @@ function normalizeStoreOperationsState(rawValue) {
 
     return {
         publicStoreEnabled: normalizeBoolean(raw.publicStoreEnabled, defaults.publicStoreEnabled),
+        publicStoreOpenAt: normalizeIsoDateTime(raw.publicStoreOpenAt),
         maintenanceMode: normalizeBoolean(raw.maintenanceMode, defaults.maintenanceMode),
         maintenanceTitle: sanitizePlainText(raw.maintenanceTitle || defaults.maintenanceTitle, 120) || defaults.maintenanceTitle,
         maintenanceBody: sanitizePlainText(raw.maintenanceBody || defaults.maintenanceBody, 400) || defaults.maintenanceBody,
@@ -137,7 +139,11 @@ function normalizeStoreOperationsState(rawValue) {
 function getStoreOperationsModeLabel(source = storeOperationsState) {
     const current = source && typeof source === 'object' ? source : storeOperationsState;
     if (current.maintenanceMode) return 'Modo atual: Manutencao';
-    if (current.publicStoreEnabled === false) return 'Modo atual: Loja fechada';
+    if (current.publicStoreEnabled === false) {
+        const openAt = storeOpensAtMs(current);
+        if (openAt && openAt > Date.now()) return `Modo atual: Loja fechada (abre sozinha em ${formatOpenAtForPeople(openAt)})`;
+        if (!isStoreOpenNow(current)) return 'Modo atual: Loja fechada';
+    }
     return 'Modo atual: Loja aberta';
 }
 
@@ -188,8 +194,41 @@ function refreshStoreOperationsMetaUi(useDraftValues = false) {
     updateStoreOperationsFeedback('As alterações ficam salvas e continuam ativas mesmo depois de atualizar a página.', 'neutral');
 }
 
+// Loja fechada com horário marcado para abrir: abre sozinha nesse minuto.
+function storeOpensAtMs(state = storeOperationsState) {
+    const t = state?.publicStoreOpenAt ? Date.parse(state.publicStoreOpenAt) : 0;
+    return Number.isFinite(t) ? t : 0;
+}
+function isStoreOpenNow(state = storeOperationsState, now = Date.now()) {
+    if (state.publicStoreEnabled !== false) return true;
+    const openAt = storeOpensAtMs(state);
+    return Boolean(openAt && now >= openAt);
+}
+function formatOpenAtForPeople(ms) {
+    return new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).replace(',', ' às');
+}
+function toLocalDateTimeInput(ms) {
+    if (!ms) return '';
+    const d = new Date(ms);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+let storeOpenTimer = null;
+function scheduleStoreOpening() {
+    if (storeOpenTimer) clearTimeout(storeOpenTimer);
+    storeOpenTimer = null;
+    const openAt = storeOpensAtMs();
+    if (storeOperationsState.publicStoreEnabled !== false || !openAt) return;
+    const wait = openAt - Date.now();
+    if (wait <= 0) return;
+    // no máximo 6 h por vez (o celular pode dormir); ao acordar, confere de novo
+    storeOpenTimer = setTimeout(() => { applyStoreOperationsPublicState(); scheduleStoreOpening(); }, Math.min(wait + 500, 6 * 60 * 60 * 1000));
+}
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && storeOperationsState.publicStoreEnabled === false && storeOpensAtMs() && isStoreOpenNow()) applyStoreOperationsPublicState();
+});
+
 function isStorefrontBlockedForPublic() {
-    return !currentUserIsAdmin && (storeOperationsState.maintenanceMode || storeOperationsState.publicStoreEnabled === false);
+    return !currentUserIsAdmin && (storeOperationsState.maintenanceMode || !isStoreOpenNow());
 }
 
 function applyStoreOperationsPublicState() {
@@ -206,9 +245,10 @@ function applyStoreOperationsPublicState() {
     }
 
     if (storeOperationsElements.storeStatusBody) {
+        const openAt = storeOpensAtMs();
         storeOperationsElements.storeStatusBody.textContent = storeOperationsState.maintenanceMode
             ? storeOperationsState.maintenanceBody
-            : storeOperationsState.closedBody;
+            : `${storeOperationsState.closedBody}${openAt && openAt > Date.now() ? ` A loja abre em ${formatOpenAtForPeople(openAt)}.` : ''}`;
     }
 
     document.body.classList.toggle('storefront-blocked', blocked);
@@ -366,7 +406,11 @@ function renderCollectionSchedules() {
 function fillStoreOperationsForm() {
     const current = normalizeStoreOperationsState(storeOperationsState);
 
-    if (storeOperationsElements.publicStoreEnabled) storeOperationsElements.publicStoreEnabled.checked = current.publicStoreEnabled;
+    if (storeOperationsElements.publicStoreEnabled) storeOperationsElements.publicStoreEnabled.checked = isStoreOpenNow(current);
+    if (storeOperationsElements.publicStoreOpenAt) {
+        const openAt = storeOpensAtMs(current);
+        storeOperationsElements.publicStoreOpenAt.value = openAt > Date.now() ? toLocalDateTimeInput(openAt) : '';
+    }
     if (storeOperationsElements.maintenanceMode) storeOperationsElements.maintenanceMode.checked = current.maintenanceMode;
     if (storeOperationsElements.maintenanceTitle) storeOperationsElements.maintenanceTitle.value = current.maintenanceTitle;
     if (storeOperationsElements.maintenanceBody) storeOperationsElements.maintenanceBody.value = current.maintenanceBody;
@@ -415,6 +459,9 @@ function readStoreOperationsForm() {
 
     return normalizeStoreOperationsState({
         publicStoreEnabled: storeOperationsElements.publicStoreEnabled?.checked === true,
+        publicStoreOpenAt: storeOperationsElements.publicStoreEnabled?.checked === true
+            ? ''
+            : normalizeIsoDateTime(storeOperationsElements.publicStoreOpenAt?.value),
         maintenanceMode: storeOperationsElements.maintenanceMode?.checked === true,
         maintenanceTitle: storeOperationsElements.maintenanceTitle?.value,
         maintenanceBody: storeOperationsElements.maintenanceBody?.value,
@@ -605,6 +652,14 @@ function bindStoreOperationsModal() {
         });
     }
 
+    if (storeOperationsElements.publicStoreOpenAt) {
+        storeOperationsElements.publicStoreOpenAt.addEventListener('change', () => {
+            if (storeOperationsElements.publicStoreEnabled?.checked) return;
+            updateStoreOperationsFeedback('Horário de abertura escolhido. Salvando automaticamente...', 'neutral');
+            saveStoreOperations({ closeAfterSave: false, source: 'toggle' });
+        });
+    }
+
     if (storeOperationsElements.maintenanceMode) {
         storeOperationsElements.maintenanceMode.addEventListener('change', () => {
             refreshStoreOperationsMetaUi(true);
@@ -660,6 +715,7 @@ function startStoreOperationsFeed() {
         .onSnapshot((snapshot) => {
             storeOperationsState = normalizeStoreOperationsState(snapshot.exists ? snapshot.data() : null);
             applyStoreOperationsPublicState();
+            scheduleStoreOpening();
             refreshStoreOperationsMetaUi();
             if (typeof reaplicarRegrasDeTempo === 'function') reaplicarRegrasDeTempo();
         }, () => {

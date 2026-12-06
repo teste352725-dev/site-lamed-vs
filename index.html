@@ -857,6 +857,11 @@
                                 <span class="text-xs text-gray-500">Desative para pausar novas compras sem mexer no código.</span>
                             </span>
                         </label>
+                        <label class="flex flex-col gap-2 rounded-2xl border border-[#EFE5D8] bg-white p-4 text-sm text-gray-600">
+                            <strong class="block text-[--cor-texto]">Abrir a loja automaticamente em</strong>
+                            <input type="datetime-local" id="store-operations-open-at" class="rounded-xl border border-[#E5E0D8] px-3 py-2 text-sm">
+                            <span class="text-xs text-gray-500">Com a loja fechada, ela abre sozinha nesse dia e hora. Deixe vazio para abrir só manualmente.</span>
+                        </label>
                         <label class="flex items-start gap-3 rounded-2xl border border-[#EFE5D8] bg-white p-4 text-sm text-gray-600">
                             <input type="checkbox" id="store-operations-maintenance-mode" class="mt-1">
                             <span>
@@ -1169,7 +1174,7 @@
     <script defer src="js/app-storefront.js?v=20261206-parcelas"></script>
     <script defer src="js/app-cart-checkout.js?v=20261120-horarios"></script>
     <script defer src="js/app-account-cart.js?v=20261206-parcelas"></script>
-    <script defer src="js/app-operations.js?v=20261120-horarios"></script>
+    <script defer src="js/app-operations.js?v=20261206-abertura"></script>
     
     <script>
         const canUseServiceWorker = window.location.protocol === 'http:' || window.location.protocol === 'https:';
