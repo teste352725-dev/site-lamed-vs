@@ -324,6 +324,19 @@
                                             <span class="field-label">Coleção</span>
                                             <select id="product-collection"><option value="">Sem coleção</option></select>
                                         </label>
+                                        <label class="stack-field" id="product-audience-field">
+                                            <span class="field-label">Tamanho de quem veste</span>
+                                            <select id="product-audience">
+                                                <option value="">Adulto</option>
+                                                <option value="infantil">Infantil</option>
+                                            </select>
+                                            <span class="panel-copy">Peça infantil aparece no filtro "Infantil" dentro de Roupas.</span>
+                                        </label>
+                                        <label class="stack-field" id="product-sizes-field">
+                                            <span class="field-label">Tamanhos (opcional)</span>
+                                            <input type="text" id="product-sizes" maxlength="200" placeholder="Ex.: 1 ano, 2 anos, 3 anos">
+                                            <span class="panel-copy">Separe por vírgula. Vazio = PP, P, M, G, GG.</span>
+                                        </label>
                                     </div>
                                 </div>
                             </div>
@@ -348,6 +361,26 @@
                                         <span class="panel-copy">Na hora marcada o desconto sai do site sozinho.</span>
                                     </label>
                                     <div id="price-preview" class="price-preview">Sem desconto aplicado.</div>
+                                    <div class="stack-field">
+                                        <span class="field-label">Parcelamento sem juros no cartão</span>
+                                        <label class="stack-field">
+                                            <span class="panel-copy">Normalmente</span>
+                                            <select id="product-installments-default">
+                                                <option value="">Não mostrar parcelamento</option>
+                                                <option value="2">2x sem juros</option><option value="3">3x sem juros</option><option value="4">4x sem juros</option>
+                                                <option value="5">5x sem juros</option><option value="6">6x sem juros</option><option value="10">10x sem juros</option><option value="12">12x sem juros</option>
+                                            </select>
+                                        </label>
+                                        <span class="panel-copy">Condição especial com prazo (ex.: lançamento). Vale a primeira que ainda não venceu.</span>
+                                        <div class="modal-grid two-up">
+                                            <label class="stack-field"><span class="panel-copy">Vezes</span><input type="number" min="2" max="24" id="product-installments-1" placeholder="Ex.: 10"></label>
+                                            <label class="stack-field"><span class="panel-copy">Até</span><input type="datetime-local" id="product-installments-1-until"></label>
+                                        </div>
+                                        <div class="modal-grid two-up">
+                                            <label class="stack-field"><span class="panel-copy">Depois, vezes</span><input type="number" min="2" max="24" id="product-installments-2" placeholder="Ex.: 5"></label>
+                                            <label class="stack-field"><span class="panel-copy">Até</span><input type="datetime-local" id="product-installments-2-until"></label>
+                                        </div>
+                                    </div>
                                     <div class="modal-grid two-up">
                                         <label class="stack-field">
                                             <span class="field-label">Status</span>
@@ -816,6 +849,17 @@
         }
 
         document.getElementById("product-category")?.addEventListener("change", syncProductSegmentFromCategory);
+
+        // "Infantil" só vale para Roupas.
+        function syncProductAudienceField() {
+            const field = document.getElementById("product-audience-field");
+            const segment = document.getElementById("product-segment")?.value;
+            if (field) field.hidden = segment !== "moda";
+            const sizes = document.getElementById("product-sizes-field");
+            if (sizes) sizes.hidden = segment !== "moda";
+        }
+        document.getElementById("product-segment")?.addEventListener("change", syncProductAudienceField);
+        document.getElementById("product-category")?.addEventListener("change", syncProductAudienceField);
 
         function readShippingProfileFromForm() {
             const peso = parseFloat(document.getElementById("product-shipping-weight").value);
@@ -1458,6 +1502,33 @@
             };
         }
 
+        // Parcelamento com prazo: até 2 faixas + o normal.
+        function camposDeParcelamento() {
+            const faixas = [1, 2].map((n) => {
+                const vezes = parseInt(document.getElementById(`product-installments-${n}`).value, 10);
+                const valor = document.getElementById(`product-installments-${n}-until`).value;
+                const ate = valor ? new Date(valor) : null;
+                return vezes >= 2 && vezes <= 24 && ate && !Number.isNaN(ate.getTime()) ? { vezes, ate: ate.toISOString() } : null;
+            }).filter(Boolean);
+            const padrao = parseInt(document.getElementById("product-installments-default").value, 10);
+            return { parcelamentoFaixas: faixas, parcelamentoPadrao: padrao >= 2 ? padrao : null };
+        }
+        function preencherParcelamento(produto) {
+            const padrao = String(produto?.parcelamentoPadrao || "");
+            const select = document.getElementById("product-installments-default");
+            if (padrao && ![...select.options].some((o) => o.value === padrao)) select.add(new Option(`${padrao}x sem juros`, padrao));
+            select.value = padrao;
+            const faixas = Array.isArray(produto?.parcelamentoFaixas) ? produto.parcelamentoFaixas : [];
+            [1, 2].forEach((n) => {
+                const f = faixas[n - 1];
+                document.getElementById(`product-installments-${n}`).value = f?.vezes || "";
+                document.getElementById(`product-installments-${n}-until`).value = f ? paraCampoDataHora(f.ate) : "";
+            });
+        }
+        function lerTamanhos() {
+            return [...new Set(document.getElementById("product-sizes").value.split(",").map((t) => t.replace(/\s+/g, " ").trim().slice(0, 20)).filter(Boolean))].slice(0, 20);
+        }
+
         function resetModalProduto() {
             descontoOriginal = null;
             if (document.getElementById("product-discount-until")) document.getElementById("product-discount-until").value = "";
@@ -1467,6 +1538,10 @@
             document.getElementById("product-status").value = "active";
             document.getElementById("product-segment").value = "moda";
             document.getElementById("product-order").value = "0";
+            document.getElementById("product-audience").value = "";
+            document.getElementById("product-sizes").value = "";
+            preencherParcelamento(null);
+            if (typeof syncProductAudienceField === "function") syncProductAudienceField();
             document.getElementById("product-personalizable").checked = false;
             document.getElementById("product-personalization-type").value = "alfabeto";
             document.getElementById("product-personalization-label").value = "Escolha a letra";
@@ -1491,6 +1566,9 @@
             document.getElementById("product-id").value = produto.id;
             document.getElementById("product-name").value = produto.nome || "";
             document.getElementById("product-subtitle").value = produto.subtitulo || "";
+            document.getElementById("product-audience").value = produto.publico === "infantil" ? "infantil" : "";
+            document.getElementById("product-sizes").value = Array.isArray(produto.tamanhos) ? produto.tamanhos.join(", ") : "";
+            preencherParcelamento(produto);
             document.getElementById("product-price").value = produto.preco ?? "";
             document.getElementById("product-discount").value = produto.desconto || 0;
             document.getElementById("product-discount-until").value = paraCampoDataHora(produto.descontoAte);
@@ -1498,6 +1576,7 @@
             document.getElementById("product-description").value = produto.descricao || "";
             document.getElementById("product-category").value = produto.categoria || "vestido";
             document.getElementById("product-segment").value = ["moda", "mesa", "casa"].includes(produto.segmento) ? produto.segmento : (isCasaCategory(produto.categoria) ? "casa" : (isMesaPostaCategory(produto.categoria) ? "mesa" : "moda"));
+            syncProductAudienceField();
             document.getElementById("product-type").value = produto.tipo || (produto.categoria === "combo" ? "combo" : "standard");
             document.getElementById("product-status").value = produto.status || "active";
             document.getElementById("product-order").value = produto.ordem || 0;
@@ -1561,6 +1640,9 @@
                 const data = {
                     nome,
                     subtitulo: document.getElementById("product-subtitle").value.trim().replace(/\s+/g, " ").slice(0, 80),
+                    publico: segmento === "moda" && document.getElementById("product-audience").value === "infantil" ? "infantil" : null,
+                    tamanhos: segmento === "moda" ? lerTamanhos() : [],
+                    ...camposDeParcelamento(),
                     preco,
                     ...camposDeDesconto(parseInt(document.getElementById("product-discount").value, 10) || 0),
                     descricao: document.getElementById("product-description").value.trim(),

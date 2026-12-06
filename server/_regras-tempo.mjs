@@ -61,3 +61,31 @@ export function descontoEfetivo(produto, agora = Date.now(), schedules = []) {
   const corte = agendamentosVencidos(schedules, agora).some((s) => !definidoEm || definidoEm <= msDe(s.runAt));
   return corte ? 0 : desconto;
 }
+
+// Parcelamento sem juros da peça, que pode mudar com a hora (ex.: lançamento):
+// `parcelamentoFaixas` = [{ vezes: 10, ate: <data e hora> }, { vezes: 5, ate: ... }]
+// vale a primeira faixa que ainda não venceu; depois, `parcelamentoPadrao`.
+// Devolve { vezes, ate } (ate = ms ou 0) ou null quando a peça não tem condição.
+function vezesValidas(value) {
+  const n = parseInt(value, 10);
+  return Number.isFinite(n) && n >= 1 && n <= 24 ? n : 0;
+}
+export function faixasDeParcelamento(produto) {
+  return (Array.isArray(produto?.parcelamentoFaixas) ? produto.parcelamentoFaixas : [])
+    .map((f) => ({ vezes: vezesValidas(f?.vezes), ate: msDe(f?.ate) }))
+    .filter((f) => f.vezes && f.ate)
+    .sort((a, b) => a.ate - b.ate);
+}
+export function parcelamentoEfetivo(produto, agora = Date.now()) {
+  const faixa = faixasDeParcelamento(produto).find((f) => agora < f.ate);
+  if (faixa) return faixa;
+  const padrao = vezesValidas(produto?.parcelamentoPadrao);
+  return padrao ? { vezes: padrao, ate: 0 } : null;
+}
+
+// Tamanhos próprios da peça (ex.: infantil "1 ano", "2 anos"). Vazio = PP a GG.
+export function tamanhosDaPeca(produto) {
+  return [...new Set((Array.isArray(produto?.tamanhos) ? produto.tamanhos : [])
+    .map((t) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, 20))
+    .filter(Boolean))].slice(0, 20);
+}

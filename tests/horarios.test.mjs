@@ -11,7 +11,7 @@ function regrasDaLoja({ admin = false, schedules = [], colecoes = [] } = {}) {
   const ini = src.indexOf("let allStorefrontProducts");
   const fim = src.indexOf("function agendarProximaVirada");
   const ctx = { currentUserIsAdmin: admin, storeOperationsState: { discountSchedules: schedules }, activeCollections: colecoes, products: [] };
-  vm.runInNewContext(`${src.slice(ini, fim)}\nthis.api = { descontoEfetivo, colecaoAindaNaoComecou, colecaoJaTerminou, aplicarRegrasDeTempo, inicioDaColecao, fimDaColecao };`, ctx);
+  vm.runInNewContext(`${src.slice(ini, fim)}\nthis.api = { parcelamentoEfetivo, tamanhosDaPeca, textoParcelamento, descontoEfetivo, colecaoAindaNaoComecou, colecaoJaTerminou, aplicarRegrasDeTempo, inicioDaColecao, fimDaColecao };`, ctx);
   return ctx.api;
 }
 const H = (iso) => new Date(iso).getTime();
@@ -86,4 +86,18 @@ test("servidor de pedidos: cobra sem desconto vencido e recusa peça não lança
   assert.equal(carrinho[0].preco, 100, "desconto vencido não é cobrado");
   assert.equal(carrinho[1].preco, 45, "desconto dentro do prazo continua");
   await assert.rejects(buildCanonicalCartSnapshot(db, [item("lancamento", "Almofada")]), /ainda não foi lançada/);
+});
+
+test("parcelamento e tamanhos: loja e servidor iguais", () => {
+  const loja = regrasDaLoja();
+  const t0 = H("2026-12-07T13:00:00Z");
+  const peca = { parcelamentoPadrao: 2, parcelamentoFaixas: [{ vezes: 10, ate: "2026-12-07T23:00:00Z" }, { vezes: 5, ate: "2026-12-09T13:00:00Z" }], tamanhos: ["1 ano", "2 anos"] };
+  for (const h of [0, 9, 10, 30, 48, 60]) {
+    const agora = t0 + h * 3600000;
+    assert.deepEqual(JSON.parse(JSON.stringify(loja.parcelamentoEfetivo(peca, agora))), srv.parcelamentoEfetivo(peca, agora), `hora ${h}`);
+  }
+  assert.deepEqual([...loja.tamanhosDaPeca(peca)], srv.tamanhosDaPeca(peca));
+  const texto = loja.textoParcelamento(peca, t0);
+  assert.equal(texto.texto, "Em até 10x sem juros no cartão");
+  assert.match(texto.prazo, /07\/12.*20:00/);
 });

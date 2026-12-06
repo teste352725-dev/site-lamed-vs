@@ -125,6 +125,29 @@
             .home-seasonal-selector { display:flex; gap:8px; flex-wrap:wrap; padding:0 28px 24px; }
             .home-seasonal-selector button { border:1px solid #D8C9B6; border-radius:999px; background:white; padding:9px 14px; color:#6B5139; font-size:10px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; cursor:pointer; }
             .home-seasonal-selector button.is-active { border-color:#643f21; background:#643f21; color:white; }
+            .home-piece-showcase { grid-column:1/-1; display:grid; gap:14px; text-align:left; }
+            .hps-stage { position:relative; display:block; aspect-ratio:4/5; overflow:hidden; border-radius:2px; background:#f1ece4; }
+            .hps-stage img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity .9s ease; }
+            .hps-stage img.is-on { opacity:1; }
+            .hps-thumbs { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding-bottom:2px; }
+            .hps-thumbs::-webkit-scrollbar { display:none; }
+            .hps-thumb { flex:0 0 auto; width:64px; aspect-ratio:3/4; padding:0; border:0; border-radius:2px; overflow:hidden; background:#f1ece4; cursor:pointer; opacity:.55; outline-offset:2px; transition:opacity .3s ease; box-shadow:inset 0 0 0 0 #643f21; }
+            .hps-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+            .hps-thumb.is-on { opacity:1; box-shadow:0 2px 0 0 #643f21; }
+            .hps-thumb:focus-visible { outline:2px solid #643f21; }
+            .hps-side { display:grid; gap:20px; }
+            .hps-info h4 { margin:0; color:var(--cor-texto); font-family:'Cormorant Garamond',serif; font-size:1.7rem; font-weight:500; line-height:1.1; }
+            .hps-info p { margin:4px 0 0; color:#7a7068; font-size:13px; }
+            .hps-price { margin:10px 0 16px; color:var(--cor-texto); font-size:16px; }
+            .hps-installments { display:block; margin-top:4px; color:#6b5139; font-size:13px; }
+            .hps-old { color:#9a918a; font-size:13px; text-decoration:line-through; margin-right:6px; }
+            @media (min-width: 760px) {
+                .home-piece-showcase { grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); gap:36px; align-items:center; }
+                .hps-side { display:flex; flex-direction:column-reverse; gap:28px; }
+                .hps-thumb { width:84px; }
+                .hps-info h4 { font-size:2.4rem; }
+            }
+            @media (prefers-reduced-motion: reduce) { .hps-stage img, .hps-thumb { transition:none; } }
             @media (min-width: 760px) {
                 .home-seasonal-main.has-cover { grid-template-columns:minmax(0,1.25fr) minmax(260px,.75fr); }
                 .home-seasonal-cover { min-height:100%; }
@@ -142,6 +165,108 @@
             heading.replaceChildren();
         }
         if (typeof originalPopularPreview === 'function') originalPopularPreview();
+    }
+
+    function pieceImages(product) {
+        const list = typeof getProductImages === 'function'
+            ? getProductImages(product)
+            : (Array.isArray(product?.imagens) ? product.imagens : []);
+        return [...new Set(list.filter((src) => typeof src === 'string' && src && !/placehold\.co/.test(src)))];
+    }
+
+    function imageAttrs(src) {
+        if (typeof optimizedImageAttrs === 'function') {
+            return optimizedImageAttrs(src, '(min-width: 768px) 25vw, 50vw', 480);
+        }
+        return `src="${escapeHtml(src)}"`;
+    }
+
+    function priceLine(product) {
+        const money = (value) => (typeof formatarReal === 'function'
+            ? formatarReal(Number(value) || 0)
+            : `R$ ${(Number(value) || 0).toFixed(2).replace('.', ',')}`);
+        const price = Number(product?.preco) || 0;
+        if (!price) return '';
+        const discount = Number(product?.desconto) || 0;
+        if (discount > 0) {
+            return `<span class="hps-old">${money(price)}</span> <strong>${money(price * (1 - discount / 100))}</strong>`;
+        }
+        return `<strong>${money(price)}</strong>`;
+    }
+
+    // Peça única na coleção: foto grande que troca sozinha + miniaturas embaixo.
+    let showcaseTimer = null;
+    let showcaseState = { id: '', index: 0 };
+    const SHOWCASE_INTERVAL = 5000;
+
+    function stopShowcase() {
+        if (showcaseTimer) window.clearInterval(showcaseTimer);
+        showcaseTimer = null;
+    }
+
+    function renderSinglePieceGallery(grid, product) {
+        stopShowcase();
+        const photos = pieceImages(product).slice(0, 8);
+        if (photos.length < 2) return false;
+        const name = escapeHtml(sanitize(product.nome || 'Peça', 120));
+        const subtitle = escapeHtml(sanitize(product.subtitulo, 80));
+        const href = `#/produto/${encodeURIComponent(product.id)}`;
+        // Cada vez que a página abre, começa por uma foto diferente.
+        // (se a mesma peça só for redesenhada, continua na foto em que estava)
+        let current = showcaseState.id === product.id && showcaseState.index < photos.length
+            ? showcaseState.index
+            : Math.floor(Math.random() * photos.length);
+        showcaseState = { id: product.id, index: current };
+        grid.innerHTML = `
+            <div class="home-piece-showcase">
+                <a class="hps-stage" href="${href}" aria-label="${name}">
+                    ${photos.map((src, i) => `<img ${imageAttrs(src).replace('25vw, 50vw', '55vw, 100vw')} alt="${i === current ? name : ''}" class="${i === current ? 'is-on' : ''}" loading="${i === current ? 'eager' : 'lazy'}" decoding="async">`).join('')}
+                </a>
+                <div class="hps-side">
+                    <div class="hps-thumbs" role="group" aria-label="Fotos da peça">
+                        ${photos.map((src, i) => `<button type="button" class="hps-thumb ${i === current ? 'is-on' : ''}" data-hps="${i}" aria-label="Ver foto ${i + 1} de ${photos.length}" aria-pressed="${i === current}"><img ${imageAttrs(src)} alt="" loading="lazy" decoding="async"></button>`).join('')}
+                    </div>
+                    <div class="hps-info">
+                        <h4>${name}</h4>
+                        ${subtitle ? `<p>${subtitle}</p>` : ''}
+                        <div class="hps-price">${priceLine(product)}${(() => {
+                            const parcelas = typeof window.textoParcelamento === 'function' ? window.textoParcelamento(product) : null;
+                            return parcelas ? `<span class="hps-installments">${escapeHtml(parcelas.texto)}</span>` : '';
+                        })()}</div>
+                        <a class="home-seasonal-primary" href="${href}">Ver a peça <i class="fa-solid fa-arrow-right"></i></a>
+                    </div>
+                </div>
+            </div>`;
+        const stage = grid.querySelector('.hps-stage');
+        const bigs = [...stage.querySelectorAll('img')];
+        const thumbs = [...grid.querySelectorAll('.hps-thumb')];
+        const show = (index) => {
+            current = (index + photos.length) % photos.length;
+            showcaseState = { id: product.id, index: current };
+            bigs.forEach((img, i) => { img.classList.toggle('is-on', i === current); img.alt = i === current ? sanitize(product.nome, 120) : ''; });
+            thumbs.forEach((t, i) => { t.classList.toggle('is-on', i === current); t.setAttribute('aria-pressed', String(i === current)); });
+            const thumb = thumbs[current];
+            const row = thumb?.parentElement;
+            if (row && row.scrollWidth > row.clientWidth) {
+                row.scrollTo({ left: thumb.offsetLeft - (row.clientWidth - thumb.offsetWidth) / 2, behavior: 'smooth' });
+            }
+        };
+        const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        const start = () => {
+            stopShowcase();
+            if (reduceMotion) return;
+            showcaseTimer = window.setInterval(() => {
+                if (!document.body.contains(stage)) { stopShowcase(); return; }
+                if (document.hidden) return;
+                show(current + 1);
+            }, SHOWCASE_INTERVAL);
+        };
+        thumbs.forEach((thumb) => thumb.addEventListener('click', () => {
+            show(Number(thumb.dataset.hps) || 0);
+            start(); // depois de tocar, espera o tempo inteiro antes de trocar de novo
+        }));
+        start();
+        return true;
     }
 
     function renderSeasonalHome() {
@@ -204,6 +329,9 @@
             grid.innerHTML = '<div class="col-span-full text-center text-gray-400 py-8">As peças desta coleção serão exibidas aqui assim que forem vinculadas e publicadas.</div>';
             return;
         }
+
+        // Coleção de uma peça só (ex.: um vestido): mostra as fotos dela, não um card sozinho.
+        if (items.length === 1 && renderSinglePieceGallery(grid, items[0])) return;
 
         if (typeof renderProductsIntoGrid === 'function') {
             renderProductsIntoGrid(

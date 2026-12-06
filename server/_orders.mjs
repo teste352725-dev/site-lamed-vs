@@ -1,4 +1,4 @@
-﻿import { colecaoAindaNaoComecou, descontoEfetivo } from "./_regras-tempo.mjs";
+﻿import { colecaoAindaNaoComecou, descontoEfetivo, parcelamentoEfetivo, tamanhosDaPeca } from "./_regras-tempo.mjs";
 import { loadCategoryVitrines } from "./_categorias.mjs";
 import { createHash } from "node:crypto";
 import { FieldValue, getAdminAuth, getAdminDb, getFirebaseAdminStatus } from "./_firebase-admin.mjs";
@@ -658,6 +658,9 @@ export async function buildCanonicalCartSnapshot(db, sourceCart) {
       frete: normalizeShippingProfile(product.frete),
       quantity
     };
+    // Parcelamento sem juros que valia na hora do pedido (ex.: 10x no lançamento).
+    const parcelamento = parcelamentoEfetivo(product, agora);
+    if (parcelamento && parcelamento.vezes > 1) canonicalItem.parcelasSemJuros = parcelamento.vezes;
 
     if (product.tipo === "combo") {
       if (!Array.isArray(product.componentes) || product.componentes.length === 0) {
@@ -741,6 +744,11 @@ export async function buildCanonicalCartSnapshot(db, sourceCart) {
 
       if (!canonicalSize || canonicalSize === "Combo") {
         throw new RequestError(400, `As opcoes de "${canonicalItem.nome}" precisam ser selecionadas novamente.`);
+      }
+      // Peça com tamanhos próprios (ex.: infantil): só aceita um deles.
+      const tamanhosProprios = tamanhosDaPeca(product);
+      if (canonicalSize !== "Unico" && tamanhosProprios.length && !tamanhosProprios.includes(canonicalSize)) {
+        throw new RequestError(400, `O tamanho de "${canonicalItem.nome}" precisa ser selecionado novamente.`);
       }
 
       canonicalItem.tamanho = canonicalSize;
@@ -1007,6 +1015,9 @@ function buildWhatsAppOrderMessage(orderId, pedido) {
     }
 
     lines.push(`   Valor: ${formatCurrency(item.preco * item.quantity)}`);
+    if (Number(item.parcelasSemJuros) > 1) {
+      lines.push(`   Condição no momento do pedido: até ${Number(item.parcelasSemJuros)}x sem juros no cartão`);
+    }
     lines.push("");
   });
 

@@ -1168,3 +1168,6 @@ body.no-scroll .floating-whatsapp {
         box-shadow: none;
     }
 }
+
+/* Tamanhos com texto (ex.: "2 anos") */
+.size-option.size-option--long { width: auto; min-width: 3rem; white-space: nowrap; }

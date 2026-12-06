@@ -883,6 +883,7 @@ function renderSidebarCategoryLinks() {
 
     submenu.innerHTML =         `<a href="#loja" class="sidebar-link block px-8 py-3 text-xs font-bold text-[--cor-ouro-acento] hover:bg-gray-50 border-b border-gray-50">Ver Loja Completa</a>
         <a href="#/categoria/combo" class="sidebar-link block px-8 py-2.5 text-xs text-gray-600 hover:text-[--cor-marrom-cta] hover:bg-gray-50 flex items-center gap-2"><i class="fa-solid fa-star text-[10px] text-purple-400"></i> Combos / Kits</a>
+        ${getSegmentedProducts().some(isPecaInfantil) ? '<a href="#/categoria/infantil" class="sidebar-link block px-8 py-2.5 text-xs text-gray-600 hover:text-[--cor-marrom-cta] hover:bg-gray-50">Infantil</a>' : ''}
         ${categoryLinks}`;
 
     submenu.querySelectorAll('.sidebar-link').forEach((link) => {
@@ -1012,6 +1013,9 @@ function getHomeFilterEntries() {
     if (segmentProducts.some((product) => product.tipo === 'combo')) {
         entries.push({ slug: 'combo', nome: 'Combos / Kits' });
     }
+    if (segmentProducts.some(isPecaInfantil)) {
+        entries.push({ slug: INFANTIL_FILTER, nome: 'Infantil' });
+    }
 
     siteCategories.forEach((category) => {
         if (categoryUsage.has(category.slug)) {
@@ -1067,7 +1071,7 @@ function normalizeShopSearchText(value) {
 
 function getShopSearchHaystack(product) {
     const categoryName = siteCategories.find((category) => category.slug === product.categoria)?.nome || '';
-    return normalizeShopSearchText(`${product.nome || ''} ${product.subtitulo || ''} ${categoryName} ${String(product.categoria || '').replace(/_/g, ' ')}`);
+    return normalizeShopSearchText(`${product.nome || ''} ${product.subtitulo || ''} ${categoryName} ${String(product.categoria || '').replace(/_/g, ' ')} ${isPecaInfantil(product) ? 'infantil crianca menina' : ''}`);
 }
 
 function getShopFilteredProducts() {
@@ -1081,6 +1085,8 @@ function getShopFilteredProducts() {
         .filter((product) => {
             if (currentShopFilter === 'combo') {
                 if (product.tipo !== 'combo') return false;
+            } else if (currentShopFilter === INFANTIL_FILTER) {
+                if (!isPecaInfantil(product)) return false;
             } else if (currentShopFilter !== 'all' && product.categoria !== currentShopFilter) {
                 return false;
             }
@@ -1102,6 +1108,9 @@ function renderShopFilterButtons() {
 
     if (segmentProducts.some((product) => product.tipo === 'combo')) {
         filterEntries.push({ slug: 'combo', nome: 'Combos / Kits' });
+    }
+    if (segmentProducts.some(isPecaInfantil)) {
+        filterEntries.push({ slug: INFANTIL_FILTER, nome: 'Infantil' });
     }
 
     filterEntries.push(...siteCategories.filter((category) => segmentCategoryUsage.has(category.slug)));
@@ -1129,6 +1138,7 @@ function renderShopPage(initialFilter = null) {
     if (segmentProducts.some((product) => product.tipo === 'combo')) {
         availableShopFilters.add('combo');
     }
+    if (segmentProducts.some(isPecaInfantil)) availableShopFilters.add(INFANTIL_FILTER);
     siteCategories.forEach((category) => {
         if (segmentProducts.some((product) => product.categoria === category.slug)) availableShopFilters.add(category.slug);
     });
@@ -1498,6 +1508,7 @@ function getHomeShopProducts() {
 
     if (currentHomeFilter === 'all') return orderedProducts;
     if (currentHomeFilter === 'combo') return orderedProducts.filter((product) => product.tipo === 'combo');
+    if (currentHomeFilter === INFANTIL_FILTER) return orderedProducts.filter(isPecaInfantil);
     if (currentHomeFilter === 'anel_guardanapo') {
         return orderedProducts.filter((product) => product.categoria === 'anel_guardanapo' || product.categoria === 'porta_guardanapo');
     }
@@ -1657,7 +1668,8 @@ function renderizarGridCategoria(catSlug) {
         'capa_de_almofada': 'Capas de Almofada',
         'estandarte': 'Estandartes',
         'capa_de_travesseiro': 'Capas de Travesseiro',
-        'cobertor': 'Cobertores'
+        'cobertor': 'Cobertores',
+        'infantil': 'Infantil'
     };
 
     if (title) title.textContent = nomesCategorias[catSlug] || catSlug.toUpperCase();
@@ -1678,6 +1690,7 @@ function renderizarGridCategoria(catSlug) {
         if (catSlug === 'combo') {
             return p.tipo === 'combo' && checkIsMesaPosta(p.categoria);
         }
+        if (catSlug === INFANTIL_FILTER) return isPecaInfantil(p);
         return p.categoria === catSlug;
     }).sort(sortProductsByNewest);
 
@@ -1719,7 +1732,7 @@ function criarCardProduto(peca) {
         : '';
 
     const isMesa = checkIsMesaPosta(peca.categoria);
-    const catLabel = escapeHtml(isMesa ? 'Mesa Posta' : (peca.tipo === 'combo' ? 'Monte seu Combo' : getSiteCategoryLabel(peca.categoria || 'colecao')));
+    const catLabel = escapeHtml(isMesa ? 'Mesa Posta' : (peca.tipo === 'combo' ? 'Monte seu Combo' : (isPecaInfantil(peca) ? 'Infantil' : getSiteCategoryLabel(peca.categoria || 'colecao'))));
 
     card.innerHTML = `
         <div class="aspect-[3/4] relative overflow-hidden bg-gray-100 mb-3 rounded-sm card-img-wrapper">
@@ -1756,6 +1769,21 @@ function criarCardProduto(peca) {
     return card;
 }
 
+// Preço da página da peça + parcelamento sem juros (quando a peça tem).
+function renderDetailPrice(product) {
+    const target = document.getElementById('detail-price');
+    if (!target || !product) return;
+    const precoFinal = Number(product.preco || 0) * (1 - Number(product.desconto || 0) / 100);
+    const parcelas = typeof textoParcelamento === 'function' ? textoParcelamento(product) : null;
+    target.classList.add('flex-wrap');
+    target.innerHTML = `
+        <span class="text-3xl font-light text-[--cor-marrom-cta]">${formatarReal(precoFinal)}</span>
+        ${Number(product.desconto || 0) > 0 ? `<span class="ml-2 text-lg text-gray-400 line-through">${formatarReal(product.preco)}</span>` : ''}
+        ${parcelas ? `<span class="basis-full mt-1 text-sm text-[--cor-texto]">${escapeHtml(parcelas.texto)}${parcelas.vezes ? ` de ${formatarReal(precoFinal / parcelas.vezes)}` : ''}</span>
+        ${parcelas.prazo ? `<span class="basis-full text-xs text-gray-500">${escapeHtml(parcelas.prazo)}</span>` : ''}` : ''}
+    `;
+}
+
 // --- DETALHES DO PRODUTO ---
 function showProductDetail(id) {
     currentProduct = products.find(p => p.id === id);
@@ -1775,11 +1803,7 @@ function showProductDetail(id) {
     document.title = `${sanitizePlainText(currentProduct.nome, 90)} | Laméd vs`;
     document.getElementById('detail-description').textContent = sanitizePlainText(currentProduct.descricao, 2000) || '';
     
-    const precoFinal = currentProduct.preco * (1 - (currentProduct.desconto||0)/100);
-    document.getElementById('detail-price').innerHTML = `
-        <span class="text-3xl font-light text-[--cor-marrom-cta]">${formatarReal(precoFinal)}</span>
-        ${currentProduct.desconto > 0 ? `<span class="ml-2 text-lg text-gray-400 line-through">${formatarReal(currentProduct.preco)}</span>` : ''}
-    `;
+    renderDetailPrice(currentProduct);
     
     setupSplideCarousel(); 
     
@@ -1831,6 +1855,7 @@ function showProductDetail(id) {
         warningDiv.innerHTML = `<i class="fa-solid fa-circle-exclamation mt-0.5 text-[#A58A5C]"></i><span><strong>Atenção:</strong> Valor referente a <strong>1 unidade</strong> (peça avulsa).</span>`;
         document.getElementById('add-to-cart-button').parentElement.insertBefore(warningDiv, document.getElementById('add-to-cart-button'));
     } else {
+        renderSizeOptions(currentProduct);
         if(sizeSection) {
             sizeSection.classList.remove('hidden');
             sizeSection.querySelector('.size-selector')?.classList.remove('hidden');
@@ -2061,6 +2086,13 @@ if (sizeGuideContainer) {
                 <h4 class="font-bold text-[--cor-marrom-cta]">Medidas da peça</h4>
                 <p class="text-xs text-gray-600">As medidas desta peça estão na descrição. Se precisar de outro tamanho, fale com a gente pelo WhatsApp: muitas peças podem ser feitas sob medida.</p>
                 <p class="text-xs text-gray-500">Produção artesanal. Pequenas variações de 1-2 cm podem ocorrer.</p>
+            </div>`;
+    } else if (!isMesaPosta && typeof tamanhosDaPeca === 'function' && tamanhosDaPeca(currentProduct).length) {
+        sizeGuideContainer.innerHTML = `
+            <div class="space-y-3 text-sm text-[--cor-texto]">
+                <h4 class="font-bold text-[--cor-marrom-cta]">Tamanhos desta peça</h4>
+                <p class="text-xs text-gray-600">${escapeHtml(tamanhosDaPeca(currentProduct).join(', '))}.</p>
+                <p class="text-xs text-gray-600">Ficou em dúvida sobre o tamanho? Fale com a gente pelo WhatsApp antes de comprar.</p>
             </div>`;
     } else if (isMesaPosta) {
         const categoriaAtual = currentProduct.categoria;
@@ -2443,6 +2475,15 @@ function setupSplideCarousel() {
     mainSplideInstance.sync(thumbSplideInstance);
     mainSplideInstance.mount();
     thumbSplideInstance.mount();
+}
+
+// Tamanhos da peça: os próprios dela (ex.: infantil) ou PP a GG.
+function renderSizeOptions(product) {
+    const selector = document.querySelector('.size-selector');
+    if (!selector) return;
+    const proprios = typeof tamanhosDaPeca === 'function' ? tamanhosDaPeca(product) : [];
+    const lista = proprios.length ? proprios : ['PP', 'P', 'M', 'G', 'GG'];
+    selector.innerHTML = lista.map((tam) => `<button type="button" class="size-option${tam.length > 3 ? ' size-option--long' : ''}" data-size="${escapeHtmlAttr(tam)}" aria-pressed="false">${escapeHtml(tam)}</button>`).join('');
 }
 
 function selectSize(el) {

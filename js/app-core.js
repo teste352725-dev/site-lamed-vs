@@ -106,6 +106,12 @@ function categoryVitrine(categoria) {
     return categoryVitrines[String(categoria || '')] || '';
 }
 
+// Peça infantil: um tipo de peça dentro de Roupas (vestido infantil continua "Vestido").
+const INFANTIL_FILTER = 'infantil';
+function isPecaInfantil(product) {
+    return product?.publico === 'infantil' || product?.categoria === 'infantil';
+}
+
 function checkIsCasa(categoria) {
     const vitrine = categoryVitrine(categoria);
     if (vitrine) return vitrine === 'casa';
@@ -212,6 +218,39 @@ function descontoEfetivo(produto, agora = Date.now()) {
     const definidoEm = msDe(produto?.descontoDefinidoEm);
     return agendamentosDeDescontoVencidos(agora).some((s) => !definidoEm || definidoEm <= msDe(s.runAt)) ? 0 : desconto;
 }
+// Parcelamento sem juros com prazo (igual a server/_regras-tempo.mjs).
+function vezesValidas(value) {
+    const n = parseInt(value, 10);
+    return Number.isFinite(n) && n >= 1 && n <= 24 ? n : 0;
+}
+function faixasDeParcelamento(produto) {
+    return (Array.isArray(produto?.parcelamentoFaixas) ? produto.parcelamentoFaixas : [])
+        .map((f) => ({ vezes: vezesValidas(f?.vezes), ate: msDe(f?.ate) }))
+        .filter((f) => f.vezes && f.ate)
+        .sort((a, b) => a.ate - b.ate);
+}
+function parcelamentoEfetivo(produto, agora = Date.now()) {
+    const faixa = faixasDeParcelamento(produto).find((f) => agora < f.ate);
+    if (faixa) return faixa;
+    const padrao = vezesValidas(produto?.parcelamentoPadrao);
+    return padrao ? { vezes: padrao, ate: 0 } : null;
+}
+// Texto para a cliente: "Em até 10x sem juros no cartão" (+ prazo, se houver).
+function textoParcelamento(produto, agora = Date.now()) {
+    const p = parcelamentoEfetivo(produto, agora);
+    if (!p || p.vezes < 2) return null;
+    const prazo = p.ate
+        ? new Date(p.ate).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).replace(',', ' às')
+        : '';
+    return { vezes: p.vezes, texto: `Em até ${p.vezes}x sem juros no cartão`, prazo: prazo ? `Condição válida até ${prazo}` : '' };
+}
+function tamanhosDaPeca(produto) {
+    return [...new Set((Array.isArray(produto?.tamanhos) ? produto.tamanhos : [])
+        .map((t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 20))
+        .filter(Boolean))].slice(0, 20);
+}
+if (typeof window !== 'undefined') window.textoParcelamento = textoParcelamento;
+
 function aplicarRegrasDeTempo(lista, agora = Date.now()) {
     const colecoes = new Map((Array.isArray(activeCollections) ? activeCollections : []).map((c) => [c.id, c]));
     return (Array.isArray(lista) ? lista : [])
@@ -223,6 +262,7 @@ function agendarProximaVirada() {
     const agora = Date.now();
     const horarios = [];
     allStorefrontProducts.forEach((p) => { const ate = msDe(p?.descontoAte); if (ate > agora) horarios.push(ate); });
+    allStorefrontProducts.forEach((p) => faixasDeParcelamento(p).forEach((f) => { if (f.ate > agora) horarios.push(f.ate); }));
     (Array.isArray(activeCollections) ? activeCollections : []).forEach((c) => { [inicioDaColecao(c), fimDaColecao(c)].forEach((t) => { if (t > agora) horarios.push(t + 1); }); });
     const ops = (typeof storeOperationsState !== 'undefined' && Array.isArray(storeOperationsState?.discountSchedules)) ? storeOperationsState.discountSchedules : [];
     ops.forEach((s) => { const run = msDe(s?.runAt); if (s?.enabled !== false && run > agora) horarios.push(run); });
@@ -230,18 +270,25 @@ function agendarProximaVirada() {
     const espera = Math.min(Math.min(...horarios) - agora + 500, 6 * 60 * 60 * 1000);
     proximaViradaTimer = setTimeout(reaplicarRegrasDeTempo, Math.max(1000, espera));
 }
+// Lembra o parcelamento que estava valendo, para atualizar a tela quando a faixa vence.
+let assinaturaParcelas = '';
+function calcularAssinaturaParcelas() {
+    return products.map((p) => parcelamentoEfetivo(p)?.vezes || 0).join(',');
+}
 function definirProdutosDaLoja(lista) {
     allStorefrontProducts = Array.isArray(lista) ? lista : [];
     products = aplicarRegrasDeTempo(allStorefrontProducts);
+    assinaturaParcelas = calcularAssinaturaParcelas();
     agendarProximaVirada();
 }
 // Chamada quando muda a hora, as coleções, os agendamentos ou o login de administração.
 function reaplicarRegrasDeTempo() {
     if (!allStorefrontProducts.length) { agendarProximaVirada(); return; }
-    const antes = products.map((p) => `${p.id}:${p.desconto}`).join('|');
+    const antes = products.map((p) => `${p.id}:${p.desconto}`).join('|') + assinaturaParcelas;
     products = aplicarRegrasDeTempo(allStorefrontProducts);
     agendarProximaVirada();
-    const depois = products.map((p) => `${p.id}:${p.desconto}`).join('|');
+    assinaturaParcelas = calcularAssinaturaParcelas();
+    const depois = products.map((p) => `${p.id}:${p.desconto}`).join('|') + assinaturaParcelas;
     if (antes !== depois && typeof refreshVisibleStorefrontAfterProductsSync === 'function') refreshVisibleStorefrontAfterProductsSync();
 }
 window.reaplicarRegrasDeTempo = reaplicarRegrasDeTempo;

@@ -242,7 +242,9 @@ function refreshVisibleStorefrontAfterProductsSync() {
         if (syncedProduct) {
             currentProduct = syncedProduct;
             const priceElement = document.getElementById('detail-price');
-            if (priceElement && typeof formatarReal === 'function') {
+            if (typeof renderDetailPrice === 'function') {
+                renderDetailPrice(syncedProduct);
+            } else if (priceElement && typeof formatarReal === 'function') {
                 const discountedPrice = Number(syncedProduct.preco || 0) * (1 - Number(syncedProduct.desconto || 0) / 100);
                 priceElement.innerHTML = `
                     <span class="text-3xl font-light text-[--cor-marrom-cta]">${formatarReal(discountedPrice)}</span>
@@ -287,7 +289,7 @@ function startStorefrontProductsRealtimeSync() {
 function loadSeasonalHomeExtension() {
     if (document.querySelector('script[data-home-seasonal-collections]')) return;
     const script = document.createElement('script');
-    script.src = 'js/home-seasonal-collections.js?v=20261120-horarios';
+    script.src = 'js/home-seasonal-collections.js?v=20261206-parcelas';
     script.async = false;
     script.dataset.homeSeasonalCollections = '1';
     script.addEventListener('error', () => console.warn('[home.collections] Nao foi possivel carregar a extensao sazonal.'));
