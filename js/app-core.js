@@ -249,7 +249,33 @@ function tamanhosDaPeca(produto) {
         .map((t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 20))
         .filter(Boolean))].slice(0, 20);
 }
-if (typeof window !== 'undefined') window.textoParcelamento = textoParcelamento;
+// Desconto da peça no Pix à vista (combinado pelo WhatsApp). Igual ao servidor.
+function descontoPixDaPeca(produto) {
+    const valor = Math.round(Number(produto?.descontoPix));
+    if (!Number.isFinite(valor) || valor <= 0) return 0;
+    return Math.min(90, valor);
+}
+// Preço unitário no Pix, em centavos, com o mesmo arredondamento do servidor.
+function precoPixCentavos(precoUnitario, percentual) {
+    const centavos = Math.round((Number(precoUnitario || 0) + Number.EPSILON) * 100);
+    const pontos = Math.min(10000, Math.max(0, Math.round(Number(percentual || 0) * 100)));
+    return Math.round((centavos * (10000 - pontos)) / 10000);
+}
+// Texto para a cliente: "ou R$ 1.992,00 à vista no Pix (20% de desconto)".
+function textoPix(produto) {
+    const percentual = descontoPixDaPeca(produto);
+    if (!percentual) return null;
+    const precoCatalogo = Number(produto?.preco || 0) * (1 - Number(produto?.desconto || 0) / 100);
+    const valor = precoPixCentavos(Math.round(precoCatalogo * 100) / 100, percentual) / 100;
+    const real = typeof formatarReal === 'function'
+        ? formatarReal(valor)
+        : `R$ ${valor.toFixed(2).replace('.', ',')}`;
+    return { percentual, valor, texto: `ou ${real} à vista no Pix (${percentual}% de desconto)` };
+}
+if (typeof window !== 'undefined') {
+    window.textoParcelamento = textoParcelamento;
+    window.textoPix = textoPix;
+}
 
 function aplicarRegrasDeTempo(lista, agora = Date.now()) {
     const colecoes = new Map((Array.isArray(activeCollections) ? activeCollections : []).map((c) => [c.id, c]));

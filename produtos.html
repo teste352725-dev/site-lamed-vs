@@ -381,6 +381,11 @@
                                             <label class="stack-field"><span class="panel-copy">Até</span><input type="datetime-local" id="product-installments-2-until"></label>
                                         </div>
                                     </div>
+                                    <label class="stack-field">
+                                        <span class="field-label">Desconto no Pix à vista (%)</span>
+                                        <input type="number" min="0" max="90" id="product-pix-discount" placeholder="0">
+                                        <span class="panel-copy">Só para quem escolher Pix à vista no checkout. O pagamento é combinado pelo WhatsApp. Deixe vazio para não oferecer.</span>
+                                    </label>
                                     <div class="modal-grid two-up">
                                         <label class="stack-field">
                                             <span class="field-label">Status</span>
@@ -1511,13 +1516,19 @@
                 return vezes >= 2 && vezes <= 24 && ate && !Number.isNaN(ate.getTime()) ? { vezes, ate: ate.toISOString() } : null;
             }).filter(Boolean);
             const padrao = parseInt(document.getElementById("product-installments-default").value, 10);
-            return { parcelamentoFaixas: faixas, parcelamentoPadrao: padrao >= 2 ? padrao : null };
+            const pix = Math.round(Number(document.getElementById("product-pix-discount").value));
+            return {
+                parcelamentoFaixas: faixas,
+                parcelamentoPadrao: padrao >= 2 ? padrao : null,
+                descontoPix: pix > 0 && pix <= 90 ? pix : null
+            };
         }
         function preencherParcelamento(produto) {
             const padrao = String(produto?.parcelamentoPadrao || "");
             const select = document.getElementById("product-installments-default");
             if (padrao && ![...select.options].some((o) => o.value === padrao)) select.add(new Option(`${padrao}x sem juros`, padrao));
             select.value = padrao;
+            document.getElementById("product-pix-discount").value = Number(produto?.descontoPix) > 0 ? Number(produto.descontoPix) : "";
             const faixas = Array.isArray(produto?.parcelamentoFaixas) ? produto.parcelamentoFaixas : [];
             [1, 2].forEach((n) => {
                 const f = faixas[n - 1];

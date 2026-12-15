@@ -231,7 +231,9 @@
                         ${subtitle ? `<p>${subtitle}</p>` : ''}
                         <div class="hps-price">${priceLine(product)}${(() => {
                             const parcelas = typeof window.textoParcelamento === 'function' ? window.textoParcelamento(product) : null;
-                            return parcelas ? `<span class="hps-installments">${escapeHtml(parcelas.texto)}</span>` : '';
+                            const pix = typeof window.textoPix === 'function' ? window.textoPix(product) : null;
+                            return (parcelas ? `<span class="hps-installments">${escapeHtml(parcelas.texto)}</span>` : '')
+                                + (pix ? `<span class="hps-installments">${escapeHtml(pix.texto)}</span>` : '');
                         })()}</div>
                         <a class="home-seasonal-primary" href="${href}">Ver a peça <i class="fa-solid fa-arrow-right"></i></a>
                     </div>

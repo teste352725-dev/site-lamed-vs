@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lamed-v42'; // v35: fotos WebP do build + correcoes do checkout (2026-11-18)
+const CACHE_NAME = 'lamed-v43'; // v43: desconto no Pix por peca (2026-12-15). // v35: fotos WebP do build + correcoes do checkout (2026-11-18)
 const APP_SHELL = [
   '/',
   '/index.html',

@@ -32,6 +32,14 @@ export function getCatalogUnitPriceCents(product) {
   return applyDiscountBasisPoints(listPriceCents, catalogDiscountBasisPoints);
 }
 
+// Desconto que a peca da para pagamento no Pix a vista (combinado pelo WhatsApp).
+// Ex.: vestido infantil = 20%. Zero quando a peca nao tem essa condicao.
+export function descontoPixDaPeca(product) {
+  const valor = Math.round(Number(product?.descontoPix));
+  if (!Number.isFinite(valor) || valor <= 0) return 0;
+  return Math.min(90, valor);
+}
+
 export function isSafePixProductDiscountEnabled() {
   // Desconto adicional por forma de pagamento foi retirado.
   // Promocoes do catalogo continuam sendo calculadas pelo campo `desconto` da peca.
@@ -54,9 +62,11 @@ export function calculateCheckoutAmounts({
       0,
       Number.MAX_SAFE_INTEGER
     );
-    // Mantem o parametro por compatibilidade com clientes antigos, mas nao aplica
-    // abatimento extra por Pix. O valor cobrado e sempre o preco do catalogo.
-    const chargedUnitPriceCents = unitPriceCents;
+    // Sem desconto geral por Pix. So a peca que tem `descontoPix` proprio fica
+    // mais barata, e so quando a cliente escolheu Pix a vista.
+    const chargedUnitPriceCents = applyPixProductDiscount
+      ? applyDiscountBasisPoints(unitPriceCents, percentageToBasisPoints(descontoPixDaPeca(item)))
+      : unitPriceCents;
 
     productSubtotalCents += unitPriceCents * quantity;
     productChargeCents += chargedUnitPriceCents * quantity;
@@ -71,7 +81,7 @@ export function calculateCheckoutAmounts({
     };
   });
 
-  const pixDiscountCents = 0;
+  const pixDiscountCents = productSubtotalCents - productChargeCents;
   const totalCents = productChargeCents + safeShippingCents;
 
   if (!Number.isSafeInteger(totalCents)) {

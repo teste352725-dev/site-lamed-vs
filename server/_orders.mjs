@@ -6,6 +6,7 @@ import { clearUserCart } from "./_cart.mjs";
 import {
   calculateCheckoutAmounts,
   centsToMoney,
+  descontoPixDaPeca,
   getCatalogUnitPriceCents,
   isSafePixProductDiscountEnabled,
   moneyToCents
@@ -661,6 +662,8 @@ export async function buildCanonicalCartSnapshot(db, sourceCart) {
     // Parcelamento sem juros que valia na hora do pedido (ex.: 10x no lançamento).
     const parcelamento = parcelamentoEfetivo(product, agora);
     if (parcelamento && parcelamento.vezes > 1) canonicalItem.parcelasSemJuros = parcelamento.vezes;
+    const descontoPix = descontoPixDaPeca(product);
+    if (descontoPix > 0) canonicalItem.descontoPix = descontoPix;
 
     if (product.tipo === "combo") {
       if (!Array.isArray(product.componentes) || product.componentes.length === 0) {
@@ -837,6 +840,27 @@ function normalizePagamento(rawPagamento, rawPaymentPreference) {
   const paymentKey = getPaymentKey(rawPagamento);
 
   if (paymentKey.includes("whatsapp") || paymentKey.includes("combinar") || paymentKey === "manual") {
+    // Peca com desconto no Pix: a cliente escolhe Pix a vista ou cartao,
+    // e tudo continua sendo combinado pelo WhatsApp.
+    const preference = getPaymentKey(rawPaymentPreference);
+    if (preference === "pix") {
+      return {
+        pagamento: "Pix à vista (combinar pelo WhatsApp)",
+        parcelas: 1,
+        paymentGateway: "manual",
+        paymentPreference: "pix",
+        applyPixProductDiscount: true
+      };
+    }
+    if (preference === "cartao") {
+      return {
+        pagamento: "Cartão sem juros (combinar pelo WhatsApp)",
+        parcelas: 1,
+        paymentGateway: "manual",
+        paymentPreference: "cartao",
+        applyPixProductDiscount: false
+      };
+    }
     return {
       pagamento: "A combinar pelo WhatsApp",
       parcelas: 1,
@@ -954,7 +978,7 @@ function buildWhatsAppOrderMessage(orderId, pedido) {
   }
 
   let paymentLine = `Pagamento: ${paymentLabel}`;
-  if (paymentKey.includes("cartao")) {
+  if (paymentKey.includes("cartao") && Number(pedido.parcelas) > 1) {
     paymentLine += ` (${pedido.parcelas}x)`;
   }
   lines.push(paymentLine);
@@ -1015,6 +1039,11 @@ function buildWhatsAppOrderMessage(orderId, pedido) {
     }
 
     lines.push(`   Valor: ${formatCurrency(item.preco * item.quantity)}`);
+    if (Number(item.precoCobrancaCentavos) > 0 && Number(item.precoCobrancaCentavos) < Number(item.precoCentavos)) {
+      lines.push(`   No Pix à vista (${Number(item.descontoPix) || 0}% de desconto): ${formatCurrency(item.precoCobranca * item.quantity)}`);
+    } else if (Number(item.descontoPix) > 0) {
+      lines.push(`   No Pix à vista sairia com ${Number(item.descontoPix)}% de desconto`);
+    }
     if (Number(item.parcelasSemJuros) > 1) {
       lines.push(`   Condição no momento do pedido: até ${Number(item.parcelasSemJuros)}x sem juros no cartão`);
     }
@@ -1025,6 +1054,7 @@ function buildWhatsAppOrderMessage(orderId, pedido) {
   lines.push(`Total das peças: ${formatCurrency(pedido.subtotal)}`);
   if (Number(pedido?.ajustes?.pixDiscountCentavos || 0) > 0) {
     lines.push(`Desconto Pix nas peças: -${formatCurrency(pedido?.ajustes?.pixDiscount)}`);
+    lines.push(`Peças no Pix à vista: ${formatCurrency(pedido.totalProdutos)}`);
   }
   if (pedido.frete?.serviceId === "manual-pendente") {
     lines.push("Frete: ainda não incluído");

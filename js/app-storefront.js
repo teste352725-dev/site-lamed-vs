@@ -1775,12 +1775,14 @@ function renderDetailPrice(product) {
     if (!target || !product) return;
     const precoFinal = Number(product.preco || 0) * (1 - Number(product.desconto || 0) / 100);
     const parcelas = typeof textoParcelamento === 'function' ? textoParcelamento(product) : null;
+    const pix = typeof textoPix === 'function' ? textoPix(product) : null;
     target.classList.add('flex-wrap');
     target.innerHTML = `
         <span class="text-3xl font-light text-[--cor-marrom-cta]">${formatarReal(precoFinal)}</span>
         ${Number(product.desconto || 0) > 0 ? `<span class="ml-2 text-lg text-gray-400 line-through">${formatarReal(product.preco)}</span>` : ''}
         ${parcelas ? `<span class="basis-full mt-1 text-sm text-[--cor-texto]">${escapeHtml(parcelas.texto)}${parcelas.vezes ? ` de ${formatarReal(precoFinal / parcelas.vezes)}` : ''}</span>
         ${parcelas.prazo ? `<span class="basis-full text-xs text-gray-500">${escapeHtml(parcelas.prazo)}</span>` : ''}` : ''}
+        ${pix ? `<span class="basis-full mt-1 text-sm text-[--cor-texto]">${escapeHtml(pix.texto)}</span>` : ''}
     `;
 }
 

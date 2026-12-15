@@ -1200,12 +1200,68 @@ function buildManualShippingSelection(destinationCep = '') {
     };
 }
 
+// Peças com desconto próprio no Pix à vista (ex.: vestido infantil, 20%).
+function getCheckoutPixItems() {
+    return (Array.isArray(cart) ? cart : []).map((item) => {
+        const product = Array.isArray(products) ? products.find((entry) => entry.id === item.id) : null;
+        const percentual = typeof descontoPixDaPeca === 'function'
+            ? descontoPixDaPeca(product || item)
+            : 0;
+        return percentual > 0 ? { item, product, percentual } : null;
+    }).filter(Boolean);
+}
+
+// 'pix' ou 'cartao' quando a sacola tem peça com desconto no Pix; '' nos outros casos.
+function getCheckoutFormaPagamento() {
+    if (getPaymentKey(getSelectedCheckoutPaymentValue()) === 'infinitepay') return '';
+    if (!getCheckoutPixItems().length) return '';
+    return document.querySelector('input[name="checkout-forma"]:checked')?.value === 'pix' ? 'pix' : 'cartao';
+}
+
+function calculateCheckoutPixDiscount() {
+    if (getCheckoutFormaPagamento() !== 'pix') return 0;
+    const centavos = getCheckoutPixItems().reduce((total, { item, percentual }) => {
+        const cheio = Math.round((Number(item.preco || 0) + Number.EPSILON) * 100);
+        const pix = precoPixCentavos(item.preco, percentual);
+        return total + (cheio - pix) * Math.max(1, parseInt(item.quantity, 10) || 1);
+    }, 0);
+    return centavos / 100;
+}
+
+function syncCheckoutPixChoice() {
+    const box = document.getElementById('checkout-pix-choice');
+    if (!box) return;
+    const pixItems = getPaymentKey(getSelectedCheckoutPaymentValue()) === 'infinitepay' ? [] : getCheckoutPixItems();
+    box.classList.toggle('hidden', pixItems.length === 0);
+    if (!pixItems.length) return;
+
+    const nomes = [...new Set(pixItems.map(({ item }) => sanitizePlainText(item.nome, 80)))].join(', ');
+    const percentuais = [...new Set(pixItems.map(({ percentual }) => percentual))];
+    const percentualTexto = percentuais.length === 1 ? `${percentuais[0]}%` : 'desconto';
+    const vezes = Math.max(0, ...pixItems.map(({ product, item }) => {
+        const parcelas = typeof textoParcelamento === 'function' ? textoParcelamento(product || item) : null;
+        return parcelas?.vezes || 0;
+    }));
+
+    const note = document.getElementById('checkout-pix-choice-note');
+    if (note) note.textContent = `${nomes} tem ${percentualTexto} de desconto no Pix à vista. O pagamento é combinado pelo WhatsApp.`;
+    const card = document.getElementById('checkout-pix-choice-card');
+    if (card) card.textContent = vezes > 1 ? `em até ${vezes}x sem juros, preço cheio` : 'preço cheio';
+    const pix = document.getElementById('checkout-pix-choice-pix');
+    if (pix) pix.textContent = percentuais.length === 1 ? `com ${percentuais[0]}% de desconto` : 'com desconto';
+}
+
 function getCheckoutContext() {
     const pagamento = getSelectedCheckoutPaymentValue();
     const parcelas = parseInt(document.getElementById('parcelas-select')?.value, 10) || 1;
     const cep = normalizePostalCode(elements.checkoutCepInput?.value);
     const shipping = isShippingQuoteEnabled() ? getSelectedShippingOption() : null;
     const totals = calculateCheckoutTotals(cart, pagamento, parcelas, cep, shipping);
+    const pixDiscount = calculateCheckoutPixDiscount();
+    if (pixDiscount > 0) {
+        totals.pixDiscount = roundCurrency(Number(totals.pixDiscount || 0) + pixDiscount);
+        totals.final = roundCurrency(Number(totals.final || 0) - pixDiscount);
+    }
 
     return { pagamento, parcelas, cep, shipping, totals };
 }
@@ -1687,6 +1743,10 @@ function setupPaymentOptions() {
         });
     });
 
+    document.querySelectorAll('input[name="checkout-forma"]').forEach((radio) => {
+        radio.addEventListener('change', updateCheckoutSummary);
+    });
+
     syncParcelamentoVisibility();
 }
 
@@ -1881,6 +1941,8 @@ function updateCheckoutSummary() {
         msgBox.appendChild(document.createTextNode(text));
     };
 
+    syncCheckoutPixChoice();
+
     cart.forEach((item) => {
         const itemTotal = item.preco * item.quantity;
         let description = sanitizePlainText(item.nome, 120);
@@ -1895,7 +1957,7 @@ function updateCheckoutSummary() {
     const integratedPayment = paymentKey === 'infinitepay' && isInfinitePayCheckoutEnabled();
 
     if (totals.pixDiscount > 0) {
-        appendRow('Desconto PIX', `-${formatarReal(totals.pixDiscount)}`, 'mt-1 flex justify-between text-sm font-medium text-green-600');
+        appendRow('Desconto no Pix à vista', `-${formatarReal(totals.pixDiscount)}`, 'mt-1 flex justify-between text-sm font-medium text-green-600');
     } else if (totals.cardFee > 0) {
         appendRow('Taxa Cartão (>2x)', `+${formatarReal(totals.cardFee)}`, 'mt-1 flex justify-between text-sm font-medium text-gray-500');
     }
@@ -2056,7 +2118,8 @@ async function finalizarPedido(formData) {
                 parcelas: parcelasSeguras,
                 cart,
                 shipping: selectedShipping,
-                expectedTotal
+                expectedTotal,
+                ...(getCheckoutFormaPagamento() ? { paymentPreference: getCheckoutFormaPagamento() } : {})
             })
         });
 

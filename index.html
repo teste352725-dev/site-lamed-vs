@@ -747,6 +747,18 @@
                         </span>
                     </label>
                 </div>
+                <fieldset id="checkout-pix-choice" class="hidden mt-3 rounded-2xl border border-[#E6DCCD] bg-[#FBF8F2] p-4" aria-describedby="checkout-pix-choice-note">
+                    <legend class="px-1 text-sm font-semibold text-[#2d2017]">Como prefere pagar?</legend>
+                    <p id="checkout-pix-choice-note" class="mb-3 text-xs leading-relaxed text-gray-600"></p>
+                    <label class="flex cursor-pointer items-start gap-3 py-1.5">
+                        <input type="radio" name="checkout-forma" value="cartao" class="mt-1" checked>
+                        <span class="text-sm text-[#2d2017]"><span class="font-semibold">Cartão</span> <span id="checkout-pix-choice-card" class="text-gray-600"></span></span>
+                    </label>
+                    <label class="flex cursor-pointer items-start gap-3 py-1.5">
+                        <input type="radio" name="checkout-forma" value="pix" class="mt-1">
+                        <span class="text-sm text-[#2d2017]"><span class="font-semibold">Pix à vista</span> <span id="checkout-pix-choice-pix" class="text-gray-600"></span></span>
+                    </label>
+                </fieldset>
                 <p id="checkout-runtime-note" class="mt-2 text-xs leading-relaxed text-gray-500">No site publicado, frete e pagamento continuam sendo confirmados pelo WhatsApp.</p>
 
                 <div class="bg-[#F8F6F0] p-4 rounded text-sm mt-4">
@@ -1170,10 +1182,10 @@
     </a>
 
     <script defer src="https://cdn.jsdelivr.net/npm/@splidejs/splide@4.1.4/dist/js/splide.min.js"></script>
-    <script defer src="js/app-core.js?v=20261206-parcelas"></script>
-    <script defer src="js/app-storefront.js?v=20261206-parcelas"></script>
-    <script defer src="js/app-cart-checkout.js?v=20261120-horarios"></script>
-    <script defer src="js/app-account-cart.js?v=20261206-parcelas"></script>
+    <script defer src="js/app-core.js?v=20261215-pix"></script>
+    <script defer src="js/app-storefront.js?v=20261215-pix"></script>
+    <script defer src="js/app-cart-checkout.js?v=20261215-pix"></script>
+    <script defer src="js/app-account-cart.js?v=20261215-pix"></script>
     <script defer src="js/app-operations.js?v=20261206-abertura"></script>
     
     <script>
