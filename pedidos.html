@@ -7,472 +7,115 @@
     <title>Pedidos | Painel Administrativo</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet" href="css/admin-orders.css">
+    <link rel="stylesheet" href="css/admin-pedidos.css?v=20261215">
+    <link rel="stylesheet" href="css/admin-native-shell.css?v=20260818-team-access">
     <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
     <script defer src="js/admin-embedded-mode.js"></script>
     <script defer src="js/admin-native-shell.js?v=20260818-team-access"></script>
-    <script defer src="js/admin-orders.js"></script>
-    <link rel="stylesheet" href="css/admin-native-shell.css?v=20260818-team-access">
+    <script defer src="js/admin-pedidos.js?v=20261215"></script>
 </head>
 <body>
     <!--
       MAPA DE MANUTENCAO:
-      - CSS desta pagina: css/admin-orders.css
-      - JS local ligado a esta pagina: js/admin-embedded-mode.js, js/admin-orders.js
-      - Se mudar o design, preserve ids, classes utilitarias e data-* que o JS usa.
-      - Antes de apagar um bloco, pesquise o id ou a classe no JS correspondente.
-      - Sem ids mapeados automaticamente. Verifique classes e data-* antes de remover algo do layout.
+      - CSS desta pagina: css/admin-pedidos.css
+      - JS desta pagina: js/admin-pedidos.js (lista, detalhe, status, observacoes/rastreio, arquivar)
+      - Status muda pela API /api/admin/orders/status (avisa a cliente). Observacoes e rastreio
+        ficam em pedido.expedicao.observacoes / pedido.expedicao.trackingCode.
+      - Arquivar marca pedido.arquivado = true (nao apaga).
     -->
-
-    <header class="orders-topbar">
-        <div class="orders-topbar-inner">
-            <a href="dashboard.html" class="orders-back-link">
-                <i class="fa-solid fa-arrow-left"></i>
-                Voltar ao dashboard
-            </a>
-            <button type="button" id="orders-refresh-btn" class="orders-btn orders-btn-secondary">
-                <i class="fa-solid fa-rotate-right"></i>
-                Atualizar
+    <main class="pd-page">
+        <header class="pd-head">
+            <div>
+                <h1 class="pd-title">Pedidos</h1>
+                <p id="pd-resumo" class="pd-sub">Carregando…</p>
+            </div>
+            <button type="button" id="pd-atualizar" class="pd-btn pd-btn-ghost">
+                <i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Atualizar
             </button>
-        </div>
-    </header>
+        </header>
 
-    <main class="orders-page-shell">
-        <section class="orders-hero orders-card">
-            <div class="orders-hero-top">
-                <div class="orders-hero-copy">
-                    <span class="orders-kicker">
-                        <i class="fa-solid fa-truck-fast"></i>
-                        pedidos + expedicao
-                    </span>
-                    <h1 class="orders-display orders-hero-title">Pedidos com fila, remessa e preparo em um lugar so.</h1>
-                    <p class="orders-hero-text">
-                        Acompanhe pedidos sob demanda, organize remessas por destinatario, ajuste pacote manualmente
-                        e deixe a expedicao pronta para quando chegar a hora de enviar.
-                    </p>
-                </div>
-                <div class="orders-hero-actions">
-                    <button type="button" id="orders-open-pending-btn" class="orders-btn orders-btn-primary">
-                        <i class="fa-solid fa-hourglass-half"></i>
-                        Ver pendentes
-                    </button>
-                    <button type="button" id="orders-open-remessas-btn" class="orders-btn orders-btn-secondary">
-                        <i class="fa-solid fa-boxes-packing"></i>
-                        Ver remessas
-                    </button>
-                </div>
-            </div>
+        <nav id="pd-abas" class="pd-tabs" aria-label="Filtrar pedidos por andamento"></nav>
 
-            <div class="orders-stat-grid">
-                <article class="orders-stat">
-                    <span class="orders-stat-label">fila total</span>
-                    <strong id="orders-count-total" class="orders-stat-value">0</strong>
-                    <span class="orders-stat-copy">Pedidos salvos no painel</span>
-                </article>
-                <article class="orders-stat">
-                    <span class="orders-stat-label">pendentes</span>
-                    <strong id="orders-count-pending" class="orders-stat-value">0</strong>
-                    <span class="orders-stat-copy">Aguardando acao do atelie</span>
-                </article>
-                <article class="orders-stat">
-                    <span class="orders-stat-label">processando</span>
-                    <strong id="orders-count-processing" class="orders-stat-value">0</strong>
-                    <span class="orders-stat-copy">Ja em producao ou separacao</span>
-                </article>
-                <article class="orders-stat">
-                    <span class="orders-stat-label">remessas</span>
-                    <strong id="orders-count-remessas" class="orders-stat-value">0</strong>
-                    <span class="orders-stat-copy">Grupos ativos por destinatario</span>
-                </article>
-                <article class="orders-stat">
-                    <span class="orders-stat-label">prontos para expedir</span>
-                    <strong id="orders-count-ready" class="orders-stat-value">0</strong>
-                    <span class="orders-stat-copy">Endereco e pacote preenchidos</span>
-                </article>
-                <article class="orders-stat">
-                    <span class="orders-stat-label">sob medida</span>
-                    <strong id="orders-count-custom" class="orders-stat-value">0</strong>
-                    <span class="orders-stat-copy">Pedidos com personalização</span>
-                </article>
-            </div>
-        </section>
+        <label class="pd-search">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input id="pd-busca" type="search" placeholder="Buscar por cliente, cidade, peça ou número" aria-label="Buscar pedidos">
+        </label>
 
-        <section class="orders-card orders-toolbar">
-            <div class="orders-toolbar-grid">
-                <label class="orders-field">
-                    <span class="orders-field-label">Buscar</span>
-                    <span class="orders-search-wrap">
-                        <i class="fa-solid fa-magnifying-glass"></i>
-                        <input id="orders-search-input" class="orders-input" type="search" placeholder="Cliente, cidade, produto, remessa ou numero do pedido">
-                    </span>
-                </label>
+        <div id="pd-aviso" class="pd-notice" role="status" hidden></div>
 
-                <label class="orders-field">
-                    <span class="orders-field-label">Status</span>
-                    <select id="orders-status-select" class="orders-select">
-                        <option value="todos">Todos os status</option>
-                        <option value="pendente">Pendentes</option>
-                        <option value="pago">Pagos</option>
-                        <option value="processando">Processando</option>
-                        <option value="enviado">Enviados</option>
-                        <option value="entregue">Entregues</option>
-                        <option value="cancelado">Cancelados</option>
-                    </select>
-                </label>
-
-                <label class="orders-field">
-                    <span class="orders-field-label">Atalhos</span>
-                    <button type="button" id="orders-toggle-custom-btn" class="orders-btn orders-btn-secondary orders-filter-toggle">
-                        <i class="fa-solid fa-wand-magic-sparkles"></i>
-                        Somente personalizados
-                    </button>
-                </label>
-            </div>
-
-            <div id="orders-feedback" class="orders-feedback orders-hidden"></div>
-
-            <div id="orders-filter-chips" class="orders-filter-row">
-                <button type="button" class="chip-soft orders-filter active" data-status="todos">Todos</button>
-                <button type="button" class="chip-soft orders-filter" data-status="pendente">Pendentes</button>
-                <button type="button" class="chip-soft orders-filter" data-status="pago">Pagos</button>
-                <button type="button" class="chip-soft orders-filter" data-status="processando">Processando</button>
-                <button type="button" class="chip-soft orders-filter" data-status="enviado">Enviados</button>
-                <button type="button" class="chip-soft orders-filter" data-status="entregue">Entregues</button>
-                <button type="button" class="chip-soft orders-filter" data-status="cancelado">Cancelados</button>
-            </div>
-        </section>
-
-        <section class="orders-card">
-            <div class="orders-list-head">
-                <div>
-                    <span class="orders-kicker">
-                        <i class="fa-solid fa-list-check"></i>
-                        fila operacional
-                    </span>
-                    <h2 class="orders-display orders-section-title">Pedidos em tempo real</h2>
-                </div>
-                <p class="orders-section-copy">
-                    Clique em um pedido para editar status, revisar a montagem, agrupar remessas e preparar arquivos de envio.
-                </p>
-            </div>
-
-            <div id="orders-loading" class="orders-loading-shell">
-                <div class="orders-loading-spinner"></div>
-                <p>Carregando pedidos...</p>
-            </div>
-
-            <div id="orders-empty" class="orders-empty-shell orders-hidden">
-                <i class="fa-solid fa-box-open"></i>
-                <h3>Nenhum pedido bateu com esse filtro.</h3>
-                <p>Tente limpar a busca ou trocar o status para ver a fila completa.</p>
-            </div>
-
-            <div id="orders-list" class="orders-list"></div>
-        </section>
+        <section id="pd-lista" class="pd-list" aria-live="polite"></section>
     </main>
 
-    <div id="orders-modal" class="orders-modal" aria-hidden="true">
-        <div class="orders-modal-content">
-            <header class="orders-modal-header">
+    <div id="pd-detalhe" class="pd-drawer" role="dialog" aria-modal="true" aria-labelledby="pd-det-titulo" hidden>
+        <div class="pd-drawer-backdrop" data-fechar></div>
+        <article class="pd-drawer-panel">
+            <header class="pd-drawer-head">
                 <div>
-                    <span class="orders-kicker">
-                        <i class="fa-solid fa-receipt"></i>
-                        detalhe do pedido
-                    </span>
-                    <h2 id="orders-modal-title" class="orders-display orders-modal-title">Pedido</h2>
-                    <p id="orders-modal-subtitle" class="orders-modal-subtitle"></p>
+                    <h2 id="pd-det-titulo" class="pd-drawer-title">Pedido</h2>
+                    <p id="pd-det-data" class="pd-sub"></p>
                 </div>
-                <div class="orders-modal-header-actions">
-                    <span id="orders-modal-status" class="status-pill status-pendente">pendente</span>
-                    <button type="button" id="orders-modal-close" class="modal-close" aria-label="Fechar">
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
-                </div>
+                <button type="button" class="pd-icon-btn" data-fechar aria-label="Fechar">
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                </button>
             </header>
 
-            <div class="orders-modal-body">
-                <div id="orders-modal-feedback" class="orders-feedback orders-hidden"></div>
+            <div class="pd-drawer-body">
+                <div id="pd-det-aviso" class="pd-notice" role="status" hidden></div>
 
-                <section class="orders-summary-grid">
-                    <article class="orders-modal-panel">
-                        <span class="orders-field-label">Total do pedido</span>
-                        <strong id="orders-modal-total" class="orders-summary-value">R$ 0,00</strong>
-                        <span id="orders-modal-payment" class="orders-summary-copy">-</span>
-                    </article>
-                    <article class="orders-modal-panel">
-                        <span class="orders-field-label">Frete escolhido na loja</span>
-                        <strong id="orders-modal-store-shipping" class="orders-summary-value">-</strong>
-                        <span id="orders-modal-store-delivery" class="orders-summary-copy">-</span>
-                    </article>
-                    <article class="orders-modal-panel">
-                        <span class="orders-field-label">Itens / remessa</span>
-                        <strong id="orders-modal-item-count" class="orders-summary-value">0</strong>
-                        <span id="orders-modal-remessa" class="orders-summary-copy">Sem remessa</span>
-                    </article>
-                    <article class="orders-modal-panel">
-                        <span class="orders-field-label">Atualizacao</span>
-                        <strong id="orders-modal-updated" class="orders-summary-value">-</strong>
-                        <span id="orders-modal-tracking" class="orders-summary-copy">Sem rastreio</span>
-                    </article>
+                <section class="pd-block">
+                    <h3>Andamento</h3>
+                    <div id="pd-det-status" class="pd-status-row"></div>
                 </section>
 
-                <div class="orders-modal-layout">
-                    <section class="orders-modal-panel">
-                        <div class="orders-panel-head">
-                            <div>
-                                <span class="section-kicker">pedido</span>
-                                <h3 class="orders-section-title">Cliente, itens e andamento</h3>
-                            </div>
-                        </div>
+                <section class="pd-block">
+                    <h3>Peças</h3>
+                    <div id="pd-det-itens" class="pd-items"></div>
+                </section>
 
-                        <div class="orders-detail-grid">
-                            <article class="orders-subpanel">
-                                <h4>Cliente</h4>
-                                <div id="orders-modal-client" class="orders-info-stack"></div>
-                            </article>
-                            <article class="orders-subpanel">
-                                <h4>Entrega informada</h4>
-                                <div id="orders-modal-address" class="orders-info-stack"></div>
-                            </article>
-                        </div>
+                <section class="pd-block">
+                    <h3>Pagamento</h3>
+                    <dl id="pd-det-pagamento" class="pd-rows"></dl>
+                </section>
 
-                        <article class="orders-subpanel">
-                            <h4>Status do pedido</h4>
-                            <div id="orders-status-actions" class="orders-inline-actions"></div>
-                        </article>
+                <section class="pd-block pd-two">
+                    <div>
+                        <h3>Cliente</h3>
+                        <dl id="pd-det-cliente" class="pd-rows"></dl>
+                    </div>
+                    <div>
+                        <h3>Entrega</h3>
+                        <div id="pd-det-endereco" class="pd-address"></div>
+                    </div>
+                </section>
 
-                        <article class="orders-subpanel">
-                            <div class="orders-subpanel-head">
-                                <h4>Itens e personalização</h4>
-                                <span id="orders-modal-custom-chip" class="chip-soft">Sem personalização</span>
-                            </div>
-                            <div id="orders-modal-items" class="orders-items-list"></div>
-                        </article>
-
-                        <article class="orders-subpanel">
-                            <div class="orders-subpanel-head">
-                                <h4>Resumo financeiro</h4>
-                                <a id="orders-modal-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="orders-link-action">
-                                    <i class="fa-brands fa-whatsapp"></i>
-                                    Conversar no WhatsApp
-                                </a>
-                            </div>
-                            <div id="orders-modal-financial" class="orders-info-stack"></div>
-                        </article>
-                    </section>
-
-                    <section class="orders-modal-panel orders-panel-sticky">
-                        <div class="orders-panel-head">
-                            <div>
-                                <span class="section-kicker">expedicao</span>
-                                <h3 class="orders-section-title">Remessa, pacote e arquivos</h3>
-                            </div>
-                            <button type="button" id="orders-apply-suggestion-btn" class="orders-btn orders-btn-secondary">
-                                <i class="fa-solid fa-wand-sparkles"></i>
-                                Atualizar sugestao
-                            </button>
-                        </div>
-
-                        <div class="helper-note">
-                            Use a expedicao para completar endereco, agrupar pedidos do mesmo destinatario e preparar uma remessa com peso e medidas personalizadas.
-                        </div>
-
-                        <article class="orders-subpanel">
-                            <div class="orders-subpanel-head">
-                                <h4>Modo de cotacao</h4>
-                                <span class="orders-page-note">Você pode cotar pelo cadastro das peças ou pelo pacote manual.</span>
-                            </div>
-                            <div id="orders-quote-mode-group" class="orders-inline-actions">
-                                <button type="button" class="chip-soft orders-chip-toggle active" data-quote-mode="catalogo">Usar cadastro das peças</button>
-                                <button type="button" class="chip-soft orders-chip-toggle" data-quote-mode="manual">Usar pacote manual</button>
-                            </div>
-                        </article>
-
-                        <article class="orders-subpanel">
-                            <h4>Destinatario</h4>
-                            <div class="orders-form-grid">
-                                <label class="orders-field">
-                                    <span class="orders-field-label">Nome</span>
-                                    <input id="exp-nome" class="orders-input" type="text" maxlength="120">
-                                </label>
-                                <label class="orders-field">
-                                    <span class="orders-field-label">Telefone</span>
-                                    <input id="exp-telefone" class="orders-input" type="text" maxlength="30">
-                                </label>
-                                <label class="orders-field">
-                                    <span class="orders-field-label">E-mail</span>
-                                    <input id="exp-email" class="orders-input" type="email" maxlength="120">
-                                </label>
-                                <label class="orders-field">
-                                    <span class="orders-field-label">CPF / CNPJ</span>
-                                    <input id="exp-documento" class="orders-input" type="text" maxlength="30">
-                                </label>
-                                <label class="orders-field">
-                                    <span class="orders-field-label">CEP</span>
-                                    <input id="exp-cep" class="orders-input" type="text" maxlength="9" placeholder="00000-000">
-                                </label>
-                                <label class="orders-field">
-                                    <span class="orders-field-label">Estado</span>
-                                    <select id="exp-estado" class="orders-select">
-                                        <option value="">Selecione</option>
-                                    </select>
-                                </label>
-                                <label class="orders-field orders-field-full">
-                                    <span class="orders-field-label">Rua</span>
-                                    <input id="exp-rua" class="orders-input" type="text" maxlength="140">
-                                </label>
-                                <label class="orders-field">
-                                    <span class="orders-field-label">Numero</span>
-                                    <input id="exp-numero" class="orders-input" type="text" maxlength="40">
-                                </label>
-                                <label class="orders-field">
-                                    <span class="orders-field-label">Complemento</span>
-                                    <input id="exp-complemento" class="orders-input" type="text" maxlength="80">
-                                </label>
-                                <label class="orders-field">
-                                    <span class="orders-field-label">Bairro</span>
-                                    <input id="exp-bairro" class="orders-input" type="text" maxlength="80">
-                                </label>
-                                <label class="orders-field">
-                                    <span class="orders-field-label">Cidade</span>
-                                    <input id="exp-cidade" class="orders-input" type="text" maxlength="120">
-                                </label>
-                            </div>
-                        </article>
-
-                        <article class="orders-subpanel">
-                            <div class="orders-subpanel-head">
-                                <h4>Pacote / volume</h4>
-                                <span id="orders-package-hint" class="orders-page-note">Defina ou ajuste a caixa da remessa.</span>
-                            </div>
-                            <div id="orders-package-presets" class="package-preset-grid">
-                                <button type="button" class="package-preset" data-package-preset="envelope">
-                                    Envelope
-                                    <small>Leve, baixo volume</small>
-                                </button>
-                                <button type="button" class="package-preset" data-package-preset="caixa_p">
-                                    Caixa P
-                                    <small>Pedidos pequenos</small>
-                                </button>
-                                <button type="button" class="package-preset" data-package-preset="caixa_m">
-                                    Caixa M
-                                    <small>Uso geral</small>
-                                </button>
-                                <button type="button" class="package-preset" data-package-preset="caixa_g">
-                                    Caixa G
-                                    <small>Remessas maiores</small>
-                                </button>
-                                <button type="button" class="package-preset" data-package-preset="personalizado">
-                                    Personalizado
-                                    <small>Medidas livres</small>
-                                </button>
-                            </div>
-
-                            <div class="orders-form-grid orders-package-fields">
-                                <label class="orders-field">
-                                    <span class="orders-field-label">Peso (kg)</span>
-                                    <input id="exp-peso" class="orders-input" type="number" step="0.01" min="0.01">
-                                </label>
-                                <label class="orders-field">
-                                    <span class="orders-field-label">Largura (cm)</span>
-                                    <input id="exp-largura" class="orders-input" type="number" step="1" min="1">
-                                </label>
-                                <label class="orders-field">
-                                    <span class="orders-field-label">Altura (cm)</span>
-                                    <input id="exp-altura" class="orders-input" type="number" step="1" min="1">
-                                </label>
-                                <label class="orders-field">
-                                    <span class="orders-field-label">Comprimento (cm)</span>
-                                    <input id="exp-comprimento" class="orders-input" type="number" step="1" min="1">
-                                </label>
-                                <label class="orders-field orders-field-full">
-                                    <span class="orders-field-label">Valor segurado</span>
-                                    <input id="exp-insurance" class="orders-input" type="number" step="0.01" min="0">
-                                </label>
-                            </div>
-                        </article>
-
-                        <article class="orders-subpanel">
-                            <div class="orders-subpanel-head">
-                                <h4>Pedidos compativeis para mesma remessa</h4>
-                                <span id="orders-compatible-count" class="chip-soft">0 selecionados</span>
-                            </div>
-                            <div id="orders-compatible-note" class="warning-note orders-hidden"></div>
-                            <div id="orders-compatible-list" class="orders-compatible-list"></div>
-                        </article>
-
-                        <article class="orders-subpanel">
-                            <div class="orders-subpanel-head">
-                                <h4>Cotacao operacional</h4>
-                                <span class="orders-page-note">Frete automatico pausado temporariamente. Use esta area para organizar a expedicao manual.</span>
-                            </div>
-                            <div class="orders-inline-actions">
-                                <button type="button" id="orders-quote-btn" class="orders-btn orders-btn-primary" disabled>
-                                    <i class="fa-solid fa-truck-ramp-box"></i>
-                                    Cotacao pausada
-                                </button>
-                                <button type="button" id="orders-clear-quote-btn" class="orders-btn orders-btn-secondary">
-                                    <i class="fa-solid fa-eraser"></i>
-                                    Limpar cotacao
-                                </button>
-                            </div>
-                            <div id="orders-quote-feedback" class="orders-feedback orders-hidden"></div>
-                            <div id="orders-quote-options" class="orders-quote-options"></div>
-                        </article>
-
-                        <article class="orders-subpanel">
-                            <h4>Observacoes e rastreio</h4>
-                            <div class="orders-form-grid">
-                                <label class="orders-field orders-field-full">
-                                    <span class="orders-field-label">Observacoes de expedicao</span>
-                                    <textarea id="exp-observacoes" class="orders-textarea" rows="4" maxlength="600" placeholder="Ex.: juntar dois pedidos, usar papel de seda dourado, confirmar bordado antes de postar."></textarea>
-                                </label>
-                                <label class="orders-field orders-field-full">
-                                    <span class="orders-field-label">Código de rastreio</span>
-                                    <input id="exp-tracking" class="orders-input" type="text" maxlength="80" placeholder="Preencha depois que a etiqueta for emitida">
-                                </label>
-                            </div>
-                        </article>
-                    </section>
-                </div>
+                <section class="pd-block">
+                    <h3>Anotações</h3>
+                    <label class="pd-field">
+                        <span>Observações do pedido</span>
+                        <textarea id="pd-det-obs" rows="3" maxlength="600" placeholder="Ex.: bordado confirmado com a cliente, embrulho para presente."></textarea>
+                    </label>
+                    <label class="pd-field">
+                        <span>Código de rastreio</span>
+                        <input id="pd-det-rastreio" type="text" maxlength="80" placeholder="Preencha quando enviar">
+                    </label>
+                    <button type="button" id="pd-det-salvar" class="pd-btn">Salvar anotações</button>
+                </section>
             </div>
 
-            <footer class="orders-modal-footer">
-                <div class="orders-export-actions">
-                    <button type="button" id="orders-copy-manifest-btn" class="orders-btn orders-btn-secondary">
-                        <i class="fa-solid fa-copy"></i>
-                        Copiar ficha
-                    </button>
-                    <button type="button" id="orders-download-manifest-btn" class="orders-btn orders-btn-secondary">
-                        <i class="fa-solid fa-file-lines"></i>
-                        Baixar TXT
-                    </button>
-                    <button type="button" id="orders-download-json-btn" class="orders-btn orders-btn-secondary">
-                        <i class="fa-solid fa-file-code"></i>
-                        Baixar JSON
-                    </button>
-                </div>
-
-                <div class="orders-footer-actions">
-                    <button type="button" id="orders-clear-remessa-btn" class="orders-btn orders-btn-danger">
-                        <i class="fa-solid fa-unlink"></i>
-                        Desagrupar remessa
-                    </button>
-                    <button type="button" id="orders-delete-btn" class="orders-btn orders-btn-danger">
-                        <i class="fa-solid fa-trash"></i>
-                        Arquivar pedido
-                    </button>
-                    <button type="button" id="orders-save-expedition-btn" class="orders-btn orders-btn-success">
-                        <i class="fa-solid fa-floppy-disk"></i>
-                        Salvar expedicao
-                    </button>
-                </div>
+            <footer class="pd-drawer-foot">
+                <a id="pd-det-whatsapp" class="pd-btn pd-btn-whats" href="#" target="_blank" rel="noopener noreferrer">
+                    <i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Conversar no WhatsApp
+                </a>
+                <button type="button" id="pd-det-copiar" class="pd-btn pd-btn-ghost">
+                    <i class="fa-regular fa-copy" aria-hidden="true"></i> Copiar resumo
+                </button>
+                <button type="button" id="pd-det-arquivar" class="pd-btn pd-btn-ghost">Arquivar</button>
             </footer>
-        </div>
+        </article>
     </div>
 </body>
 </html>

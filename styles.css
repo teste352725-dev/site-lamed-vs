@@ -1171,3 +1171,16 @@ body.no-scroll .floating-whatsapp {
 
 /* Tamanhos com texto (ex.: "2 anos") */
 .size-option.size-option--long { width: auto; min-width: 3rem; white-space: nowrap; }
+
+/* Preço da peça: cartão e Pix (página da peça, cards e destaque da home). */
+.preco-bloco { display: flex; flex-direction: column; gap: 0.3rem; width: 100%; }
+.preco-antigo { color: #9a918a; font-size: 1rem; text-decoration: line-through; }
+.preco-principal { color: var(--cor-texto); font-size: 2rem; font-weight: 300; line-height: 1.1; }
+.preco-pix { color: #8A6E3F; font-size: 1.6rem; font-weight: 400; line-height: 1.15; }
+.preco-pix small { font-size: 1rem; margin-left: 0.3rem; }
+.preco-parcelas { color: var(--cor-texto); font-size: 0.95rem; margin-top: 0.5rem; }
+.preco-chamada { color: var(--cor-texto); font-size: 0.95rem; }
+.preco-chamada strong { color: #8A6E3F; font-weight: 500; }
+.preco-nota { color: #8f857c; font-size: 0.75rem; }
+.card-preco-extra { display: block; margin-top: 0.15rem; font-size: 0.72rem; line-height: 1.35; color: #7a7068; }
+.card-preco-pix { display: block; font-size: 0.8rem; font-weight: 600; color: #8A6E3F; }

@@ -76,10 +76,11 @@ export function faixasDeParcelamento(produto) {
     .filter((f) => f.vezes && f.ate)
     .sort((a, b) => a.ate - b.ate);
 }
-export function parcelamentoEfetivo(produto, agora = Date.now()) {
+// Ordem: condição com prazo da peça > parcelamento normal da peça > padrão geral da loja.
+export function parcelamentoEfetivo(produto, agora = Date.now(), padraoGeral = 0) {
   const faixa = faixasDeParcelamento(produto).find((f) => agora < f.ate);
   if (faixa) return faixa;
-  const padrao = vezesValidas(produto?.parcelamentoPadrao);
+  const padrao = vezesValidas(produto?.parcelamentoPadrao) || vezesValidas(padraoGeral);
   return padrao ? { vezes: padrao, ate: 0 } : null;
 }
 

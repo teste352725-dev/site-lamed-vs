@@ -2,14 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { calculateCheckoutAmounts, descontoPixDaPeca } from "../server/_checkout-finance.mjs";
+import { calculateCheckoutAmounts, descontoPixDaPeca, descontoPixEfetivo } from "../server/_checkout-finance.mjs";
+import { parcelamentoEfetivo } from "../server/_regras-tempo.mjs";
 
-function regrasDaLoja() {
+function regrasDaLoja(ops = {}) {
   const src = readFileSync(new URL("../js/app-core.js", import.meta.url), "utf8");
   const ini = src.indexOf("let allStorefrontProducts");
   const fim = src.indexOf("function agendarProximaVirada");
-  const ctx = { currentUserIsAdmin: false, storeOperationsState: { discountSchedules: [] }, activeCollections: [], products: [] };
-  vm.runInNewContext(`${src.slice(ini, fim)}\nthis.api = { descontoPixDaPeca, precoPixCentavos, textoPix };`, ctx);
+  const ctx = { currentUserIsAdmin: false, storeOperationsState: { discountSchedules: [], ...ops }, activeCollections: [], products: [] };
+  vm.runInNewContext(`${src.slice(ini, fim)}\nthis.api = { descontoPixDaPeca, descontoPixEfetivo, precoPixCentavos, textoPix, textoParcelas, parcelamentoEfetivo };`, ctx);
   return ctx.api;
 }
 
@@ -45,5 +46,33 @@ test("loja e servidor calculam o mesmo preço no Pix", () => {
     assert.equal(loja.precoPixCentavos(preco, loja.descontoPixDaPeca({ descontoPix: pct })), servidor.productLines[0].precoCobrancaCentavos);
   }
   assert.equal(loja.textoPix({ preco: 2490, descontoPix: 20 }).valor, 1992);
-  assert.equal(loja.textoPix({ preco: 2490 }), null);
+  assert.equal(loja.textoPix({ preco: 2490, descontoPix: 0 }), null);
+});
+
+test("Pix: padrão geral da loja, valor próprio da peça e promoção não acumula", () => {
+  assert.equal(descontoPixEfetivo({ preco: 100 }, 5), 5);
+  assert.equal(descontoPixEfetivo({ preco: 100, descontoPix: 10 }, 5), 10);
+  assert.equal(descontoPixEfetivo({ preco: 100, descontoPix: 0 }, 5), 0);
+  assert.equal(descontoPixEfetivo({ preco: 100, descontoPix: null }, 5), 5);
+  assert.equal(descontoPixEfetivo({ preco: 100, descontoPix: "" }, 5), 5);
+  assert.equal(descontoPixEfetivo({ preco: 100, descontoPix: 10, desconto: 20 }, 5), 0);
+  assert.equal(descontoPixEfetivo({ preco: 100, desconto: 20 }, 5), 0);
+  const loja = regrasDaLoja({ pixDescontoPadrao: 5, parcelasPadrao: 2 });
+  for (const peca of [{ preco: 229.9 }, { preco: 2490, descontoPix: 10 }, { preco: 50, descontoPix: 0 }, { preco: 80, desconto: 10 }]) {
+    assert.equal(loja.descontoPixEfetivo(peca), descontoPixEfetivo(peca, 5));
+  }
+});
+
+test("textos da vitrine iguais às inspirações", () => {
+  const loja = regrasDaLoja({ pixDescontoPadrao: 3, parcelasPadrao: 2 });
+  assert.equal(loja.textoPix({ preco: 229.9 }).texto, "R$ 223.00 com Pix".replace(".", ","));
+  assert.equal(loja.textoPix({ preco: 229.9 }).chamada, "3% de desconto pagando com Pix");
+  assert.equal(loja.textoParcelas({ preco: 229.9 }).texto, "2 x de R$ 114,95 sem juros");
+  assert.equal(loja.textoParcelas({ preco: 2490, parcelamentoPadrao: 5 }).texto, "5 x de R$ 498,00 sem juros");
+});
+
+test("parcelas: padrão geral quando a peça não tem o próprio", () => {
+  assert.deepEqual(parcelamentoEfetivo({}, Date.now(), 2), { vezes: 2, ate: 0 });
+  assert.deepEqual(parcelamentoEfetivo({ parcelamentoPadrao: 5 }, Date.now(), 2), { vezes: 5, ate: 0 });
+  assert.equal(parcelamentoEfetivo({ parcelamentoPadrao: 1 }, Date.now(), 2).vezes, 1);
 });

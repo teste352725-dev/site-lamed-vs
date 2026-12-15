@@ -366,7 +366,7 @@
                                         <label class="stack-field">
                                             <span class="panel-copy">Normalmente</span>
                                             <select id="product-installments-default">
-                                                <option value="">Não mostrar parcelamento</option>
+                                                <option value="">Padrão da loja</option><option value="1">Sem parcelamento</option>
                                                 <option value="2">2x sem juros</option><option value="3">3x sem juros</option><option value="4">4x sem juros</option>
                                                 <option value="5">5x sem juros</option><option value="6">6x sem juros</option><option value="10">10x sem juros</option><option value="12">12x sem juros</option>
                                             </select>
@@ -383,8 +383,8 @@
                                     </div>
                                     <label class="stack-field">
                                         <span class="field-label">Desconto no Pix à vista (%)</span>
-                                        <input type="number" min="0" max="90" id="product-pix-discount" placeholder="0">
-                                        <span class="panel-copy">Só para quem escolher Pix à vista no checkout. O pagamento é combinado pelo WhatsApp. Deixe vazio para não oferecer.</span>
+                                        <input type="number" min="0" max="90" id="product-pix-discount" placeholder="Padrão da loja">
+                                        <span class="panel-copy">Vazio = usa o desconto geral da loja (Operações da loja). 0 = esta peça não tem desconto no Pix. Não soma com promoção.</span>
                                     </label>
                                     <div class="modal-grid two-up">
                                         <label class="stack-field">
@@ -1516,11 +1516,12 @@
                 return vezes >= 2 && vezes <= 24 && ate && !Number.isNaN(ate.getTime()) ? { vezes, ate: ate.toISOString() } : null;
             }).filter(Boolean);
             const padrao = parseInt(document.getElementById("product-installments-default").value, 10);
-            const pix = Math.round(Number(document.getElementById("product-pix-discount").value));
+            const campoPix = document.getElementById("product-pix-discount").value.trim();
+            const pix = Math.round(Number(campoPix));
             return {
                 parcelamentoFaixas: faixas,
-                parcelamentoPadrao: padrao >= 2 ? padrao : null,
-                descontoPix: pix > 0 && pix <= 90 ? pix : null
+                parcelamentoPadrao: padrao >= 1 ? padrao : null,
+                descontoPix: campoPix !== "" && Number.isFinite(pix) ? Math.min(90, Math.max(0, pix)) : null
             };
         }
         function preencherParcelamento(produto) {
@@ -1528,7 +1529,8 @@
             const select = document.getElementById("product-installments-default");
             if (padrao && ![...select.options].some((o) => o.value === padrao)) select.add(new Option(`${padrao}x sem juros`, padrao));
             select.value = padrao;
-            document.getElementById("product-pix-discount").value = Number(produto?.descontoPix) > 0 ? Number(produto.descontoPix) : "";
+            const pixSalvo = produto?.descontoPix;
+            document.getElementById("product-pix-discount").value = pixSalvo !== null && pixSalvo !== undefined && pixSalvo !== "" && Number.isFinite(Number(pixSalvo)) ? Number(pixSalvo) : "";
             const faixas = Array.isArray(produto?.parcelamentoFaixas) ? produto.parcelamentoFaixas : [];
             [1, 2].forEach((n) => {
                 const f = faixas[n - 1];

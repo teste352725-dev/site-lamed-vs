@@ -1204,9 +1204,9 @@ function buildManualShippingSelection(destinationCep = '') {
 function getCheckoutPixItems() {
     return (Array.isArray(cart) ? cart : []).map((item) => {
         const product = Array.isArray(products) ? products.find((entry) => entry.id === item.id) : null;
-        const percentual = typeof descontoPixDaPeca === 'function'
-            ? descontoPixDaPeca(product || item)
-            : 0;
+        const percentual = product && typeof descontoPixEfetivo === 'function'
+            ? descontoPixEfetivo(product)
+            : (typeof descontoPixDaPeca === 'function' ? descontoPixDaPeca(item) : 0);
         return percentual > 0 ? { item, product, percentual } : null;
     }).filter(Boolean);
 }
@@ -1235,18 +1235,24 @@ function syncCheckoutPixChoice() {
     box.classList.toggle('hidden', pixItems.length === 0);
     if (!pixItems.length) return;
 
-    const nomes = [...new Set(pixItems.map(({ item }) => sanitizePlainText(item.nome, 80)))].join(', ');
     const percentuais = [...new Set(pixItems.map(({ percentual }) => percentual))];
-    const percentualTexto = percentuais.length === 1 ? `${percentuais[0]}%` : 'desconto';
-    const vezes = Math.max(0, ...pixItems.map(({ product, item }) => {
+    const semPix = cart.length > pixItems.length;
+    const detalhe = percentuais.length === 1 && !semPix
+        ? `Pagando no Pix à vista, as peças têm ${percentuais[0]}% de desconto.`
+        : `Desconto no Pix à vista: ${pixItems.map(({ item, percentual }) => `${sanitizePlainText(item.nome, 60)} ${percentual}%`).join('; ')}.`;
+    const vezesPorPeca = [...new Set(cart.map((item) => {
+        const product = Array.isArray(products) ? products.find((entry) => entry.id === item.id) : null;
         const parcelas = typeof textoParcelamento === 'function' ? textoParcelamento(product || item) : null;
-        return parcelas?.vezes || 0;
-    }));
+        return parcelas?.vezes || 1;
+    }))];
+    const vezes = vezesPorPeca.length === 1 ? vezesPorPeca[0] : 0;
 
     const note = document.getElementById('checkout-pix-choice-note');
-    if (note) note.textContent = `${nomes} tem ${percentualTexto} de desconto no Pix à vista. O pagamento é combinado pelo WhatsApp.`;
+    if (note) note.textContent = `${detalhe} Não acumula com promoção. O pagamento é combinado pelo WhatsApp.`;
     const card = document.getElementById('checkout-pix-choice-card');
-    if (card) card.textContent = vezes > 1 ? `em até ${vezes}x sem juros, preço cheio` : 'preço cheio';
+    if (card) card.textContent = vezes > 1
+        ? `em até ${vezes}x sem juros`
+        : (vezesPorPeca.some((n) => n > 1) ? 'sem juros nas condições de cada peça' : 'sem desconto do Pix');
     const pix = document.getElementById('checkout-pix-choice-pix');
     if (pix) pix.textContent = percentuais.length === 1 ? `com ${percentuais[0]}% de desconto` : 'com desconto';
 }

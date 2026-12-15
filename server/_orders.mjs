@@ -6,7 +6,7 @@ import { clearUserCart } from "./_cart.mjs";
 import {
   calculateCheckoutAmounts,
   centsToMoney,
-  descontoPixDaPeca,
+  descontoPixEfetivo,
   getCatalogUnitPriceCents,
   isSafePixProductDiscountEnabled,
   moneyToCents
@@ -617,7 +617,7 @@ export async function buildCanonicalCartSnapshot(db, sourceCart) {
   const vitrines = await loadCategoryVitrines(db);
   // Horários: desconto vencido não vale; peça de coleção ainda não lançada não pode ser comprada.
   const agora = Date.now();
-  const operacoes = await getStoreOperations(db).catch(() => ({ discountSchedules: [] }));
+  const operacoes = await getStoreOperations(db).catch(() => ({ discountSchedules: [], pixDescontoPadrao: 0, parcelasPadrao: 0 }));
   const colecoesCache = new Map();
   const colecaoDe = async (id) => {
     if (!id) return null;
@@ -660,9 +660,9 @@ export async function buildCanonicalCartSnapshot(db, sourceCart) {
       quantity
     };
     // Parcelamento sem juros que valia na hora do pedido (ex.: 10x no lançamento).
-    const parcelamento = parcelamentoEfetivo(product, agora);
+    const parcelamento = parcelamentoEfetivo(product, agora, operacoes.parcelasPadrao);
     if (parcelamento && parcelamento.vezes > 1) canonicalItem.parcelasSemJuros = parcelamento.vezes;
-    const descontoPix = descontoPixDaPeca(product);
+    const descontoPix = descontoPixEfetivo(product, operacoes.pixDescontoPadrao);
     if (descontoPix > 0) canonicalItem.descontoPix = descontoPix;
 
     if (product.tipo === "combo") {
@@ -1041,8 +1041,6 @@ function buildWhatsAppOrderMessage(orderId, pedido) {
     lines.push(`   Valor: ${formatCurrency(item.preco * item.quantity)}`);
     if (Number(item.precoCobrancaCentavos) > 0 && Number(item.precoCobrancaCentavos) < Number(item.precoCentavos)) {
       lines.push(`   No Pix à vista (${Number(item.descontoPix) || 0}% de desconto): ${formatCurrency(item.precoCobranca * item.quantity)}`);
-    } else if (Number(item.descontoPix) > 0) {
-      lines.push(`   No Pix à vista sairia com ${Number(item.descontoPix)}% de desconto`);
     }
     if (Number(item.parcelasSemJuros) > 1) {
       lines.push(`   Condição no momento do pedido: até ${Number(item.parcelasSemJuros)}x sem juros no cartão`);

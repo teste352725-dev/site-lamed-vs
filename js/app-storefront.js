@@ -1723,6 +1723,10 @@ function criarCardProduto(peca) {
     } else {
         priceHtml = `<div class="mt-2 text-base font-bold text-[--cor-texto]">${formatarReal(peca.preco)}</div>`;
     }
+    const cardParcelas = typeof textoParcelas === 'function' ? textoParcelas(peca) : null;
+    const cardPix = typeof textoPix === 'function' ? textoPix(peca) : null;
+    if (cardParcelas) priceHtml += `<span class="card-preco-extra">${escapeHtml(cardParcelas.texto)}</span>`;
+    if (cardPix) priceHtml += `<span class="card-preco-pix">${escapeHtml(cardPix.texto)}</span>`;
 
     const badge = peca.tipo === 'combo' 
         ? '<div class="absolute top-2 left-2 bg-purple-600 text-white text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wide shadow">COMBO</div>' 
@@ -1774,15 +1778,20 @@ function renderDetailPrice(product) {
     const target = document.getElementById('detail-price');
     if (!target || !product) return;
     const precoFinal = Number(product.preco || 0) * (1 - Number(product.desconto || 0) / 100);
-    const parcelas = typeof textoParcelamento === 'function' ? textoParcelamento(product) : null;
+    const emPromocao = Number(product.desconto || 0) > 0;
+    const parcelas = typeof textoParcelas === 'function' ? textoParcelas(product) : null;
     const pix = typeof textoPix === 'function' ? textoPix(product) : null;
-    target.classList.add('flex-wrap');
+    const pixValor = pix ? escapeHtml(pix.texto.replace(/ com Pix$/, '')) : '';
     target.innerHTML = `
-        <span class="text-3xl font-light text-[--cor-marrom-cta]">${formatarReal(precoFinal)}</span>
-        ${Number(product.desconto || 0) > 0 ? `<span class="ml-2 text-lg text-gray-400 line-through">${formatarReal(product.preco)}</span>` : ''}
-        ${parcelas ? `<span class="basis-full mt-1 text-sm text-[--cor-texto]">${escapeHtml(parcelas.texto)}${parcelas.vezes ? ` de ${formatarReal(precoFinal / parcelas.vezes)}` : ''}</span>
-        ${parcelas.prazo ? `<span class="basis-full text-xs text-gray-500">${escapeHtml(parcelas.prazo)}</span>` : ''}` : ''}
-        ${pix ? `<span class="basis-full mt-1 text-sm text-[--cor-texto]">${escapeHtml(pix.texto)}</span>` : ''}
+        <div class="preco-bloco">
+            ${emPromocao ? `<span class="preco-antigo">${formatarReal(product.preco)}</span>` : ''}
+            <span class="preco-principal">${formatarReal(precoFinal)}</span>
+            ${pix ? `<span class="preco-pix">${pixValor}<small>com Pix</small></span>` : ''}
+            ${parcelas ? `<span class="preco-parcelas">${escapeHtml(parcelas.texto)}</span>` : ''}
+            ${parcelas?.prazo ? `<span class="preco-nota">${escapeHtml(parcelas.prazo)}</span>` : ''}
+            ${pix ? `<span class="preco-chamada"><strong>${pix.percentual}% de desconto</strong> pagando com Pix</span>
+            <span class="preco-nota">Não acumulável com outras promoções</span>` : ''}
+        </div>
     `;
 }
 

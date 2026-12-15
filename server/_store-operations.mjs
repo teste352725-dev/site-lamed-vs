@@ -78,6 +78,9 @@ export function getDefaultStoreOperations() {
     notificationRules: getDefaultNotificationRules(),
     discountSchedules: [],
     collectionSchedules: [],
+    // Condicoes gerais de pagamento (a peca pode ter as proprias).
+    pixDescontoPadrao: 5,
+    parcelasPadrao: 2,
     updatedAt: "",
     updatedByAdmin: ""
   };
@@ -185,6 +188,8 @@ export function mergeStoreOperationsWithDefaults(rawValue) {
     notificationRules: normalizeNotificationRules(raw.notificationRules),
     discountSchedules: normalizeDiscountSchedules(raw.discountSchedules),
     collectionSchedules: normalizeCollectionSchedules(raw.collectionSchedules),
+    pixDescontoPadrao: sanitizeInteger(raw.pixDescontoPadrao, { min: 0, max: 50, fallback: defaults.pixDescontoPadrao }),
+    parcelasPadrao: sanitizeInteger(raw.parcelasPadrao, { min: 1, max: 12, fallback: defaults.parcelasPadrao }),
     updatedAt: normalizeTimestampLike(raw.updatedAt),
     updatedByAdmin: sanitizePlainText(raw.updatedByAdmin, 128)
   };
@@ -223,6 +228,8 @@ export async function saveStoreOperationsConfig(db, payload, adminUid) {
     notificationRules: normalized.notificationRules,
     discountSchedules: normalized.discountSchedules,
     collectionSchedules: normalized.collectionSchedules,
+    pixDescontoPadrao: normalized.pixDescontoPadrao,
+    parcelasPadrao: normalized.parcelasPadrao,
     updatedAt: FieldValue.serverTimestamp(),
     updatedByAdmin: safeAdminUid
   }, { merge: true });

@@ -140,6 +140,7 @@
             .hps-info p { margin:4px 0 0; color:#7a7068; font-size:13px; }
             .hps-price { margin:10px 0 16px; color:var(--cor-texto); font-size:16px; }
             .hps-installments { display:block; margin-top:4px; color:#6b5139; font-size:13px; }
+            .hps-pix { display:block; margin-top:4px; color:#8A6E3F; font-size:15px; font-weight:600; }
             .hps-old { color:#9a918a; font-size:13px; text-decoration:line-through; margin-right:6px; }
             @media (min-width: 760px) {
                 .home-piece-showcase { grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); gap:36px; align-items:center; }
@@ -230,10 +231,10 @@
                         <h4>${name}</h4>
                         ${subtitle ? `<p>${subtitle}</p>` : ''}
                         <div class="hps-price">${priceLine(product)}${(() => {
-                            const parcelas = typeof window.textoParcelamento === 'function' ? window.textoParcelamento(product) : null;
+                            const parcelas = typeof window.textoParcelas === 'function' ? window.textoParcelas(product) : null;
                             const pix = typeof window.textoPix === 'function' ? window.textoPix(product) : null;
-                            return (parcelas ? `<span class="hps-installments">${escapeHtml(parcelas.texto)}</span>` : '')
-                                + (pix ? `<span class="hps-installments">${escapeHtml(pix.texto)}</span>` : '');
+                            return (pix ? `<span class="hps-pix">${escapeHtml(pix.texto)}</span>` : '')
+                                + (parcelas ? `<span class="hps-installments">${escapeHtml(parcelas.texto)}</span>` : '');
                         })()}</div>
                         <a class="home-seasonal-primary" href="${href}">Ver a peça <i class="fa-solid fa-arrow-right"></i></a>
                     </div>

@@ -32,12 +32,22 @@ export function getCatalogUnitPriceCents(product) {
   return applyDiscountBasisPoints(listPriceCents, catalogDiscountBasisPoints);
 }
 
-// Desconto que a peca da para pagamento no Pix a vista (combinado pelo WhatsApp).
-// Ex.: vestido infantil = 20%. Zero quando a peca nao tem essa condicao.
+// Percentual de desconto no Pix ja resolvido para um item (0 a 90).
 export function descontoPixDaPeca(product) {
   const valor = Math.round(Number(product?.descontoPix));
   if (!Number.isFinite(valor) || valor <= 0) return 0;
   return Math.min(90, valor);
+}
+
+// Desconto no Pix a vista que vale para a peca agora:
+// - peca em promocao (desconto do catalogo) nao ganha Pix por cima (nao acumula);
+// - peca com valor proprio usa o dela (0 = sem desconto no Pix);
+// - sem valor proprio, usa o padrao geral da loja.
+export function descontoPixEfetivo(product, padraoGeral = 0) {
+  if (Number(product?.desconto || 0) > 0) return 0;
+  const proprio = product?.descontoPix;
+  const temProprio = proprio !== null && proprio !== undefined && String(proprio).trim() !== "" && Number.isFinite(Number(proprio));
+  return descontoPixDaPeca({ descontoPix: temProprio ? proprio : padraoGeral });
 }
 
 export function isSafePixProductDiscountEnabled() {

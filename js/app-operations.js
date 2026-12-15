@@ -18,6 +18,8 @@ const storeOperationsElements = {
     form: document.getElementById('store-operations-form'),
     publicStoreEnabled: document.getElementById('store-operations-public-enabled'),
     publicStoreOpenAt: document.getElementById('store-operations-open-at'),
+    pixDescontoPadrao: document.getElementById('store-operations-pix-padrao'),
+    parcelasPadrao: document.getElementById('store-operations-parcelas-padrao'),
     maintenanceMode: document.getElementById('store-operations-maintenance-mode'),
     maintenanceTitle: document.getElementById('store-operations-maintenance-title'),
     maintenanceBody: document.getElementById('store-operations-maintenance-body'),
@@ -62,6 +64,8 @@ function getDefaultStoreOperationsState() {
         },
         discountSchedules: [],
         collectionSchedules: [],
+        pixDescontoPadrao: 5,
+        parcelasPadrao: 2,
         updatedAt: '',
         updatedByAdmin: ''
     };
@@ -90,6 +94,11 @@ function formatDateTimeLocalInput(value) {
     const parsed = normalizeIsoDateTime(value);
     if (!parsed) return '';
     return parsed.slice(0, 16);
+}
+
+function inteiroEntre(value, min, max, fallback) {
+    const n = parseInt(value, 10);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 }
 
 function normalizeStoreOperationsState(rawValue) {
@@ -131,6 +140,8 @@ function normalizeStoreOperationsState(rawValue) {
             lastStartRunAt: normalizeIsoDateTime(entry?.lastStartRunAt),
             lastEndRunAt: normalizeIsoDateTime(entry?.lastEndRunAt)
         })).filter((entry) => entry.collectionId && (entry.startAt || entry.endAt)),
+        pixDescontoPadrao: inteiroEntre(raw.pixDescontoPadrao, 0, 50, defaults.pixDescontoPadrao),
+        parcelasPadrao: inteiroEntre(raw.parcelasPadrao, 1, 12, defaults.parcelasPadrao),
         updatedAt: normalizeIsoDateTime(raw.updatedAt),
         updatedByAdmin: sanitizePlainText(raw.updatedByAdmin, 128)
     };
@@ -411,6 +422,8 @@ function fillStoreOperationsForm() {
         const openAt = storeOpensAtMs(current);
         storeOperationsElements.publicStoreOpenAt.value = openAt > Date.now() ? toLocalDateTimeInput(openAt) : '';
     }
+    if (storeOperationsElements.pixDescontoPadrao) storeOperationsElements.pixDescontoPadrao.value = current.pixDescontoPadrao;
+    if (storeOperationsElements.parcelasPadrao) storeOperationsElements.parcelasPadrao.value = current.parcelasPadrao;
     if (storeOperationsElements.maintenanceMode) storeOperationsElements.maintenanceMode.checked = current.maintenanceMode;
     if (storeOperationsElements.maintenanceTitle) storeOperationsElements.maintenanceTitle.value = current.maintenanceTitle;
     if (storeOperationsElements.maintenanceBody) storeOperationsElements.maintenanceBody.value = current.maintenanceBody;
@@ -477,7 +490,9 @@ function readStoreOperationsForm() {
             lowStockThreshold: parseInt(storeOperationsElements.lowStockThreshold?.value, 10) || 3
         },
         discountSchedules,
-        collectionSchedules
+        collectionSchedules,
+        pixDescontoPadrao: storeOperationsElements.pixDescontoPadrao?.value,
+        parcelasPadrao: storeOperationsElements.parcelasPadrao?.value
     });
 }
 
@@ -715,6 +730,7 @@ function startStoreOperationsFeed() {
         .onSnapshot((snapshot) => {
             storeOperationsState = normalizeStoreOperationsState(snapshot.exists ? snapshot.data() : null);
             applyStoreOperationsPublicState();
+            if (typeof refreshVisibleStorefrontAfterProductsSync === 'function') refreshVisibleStorefrontAfterProductsSync();
             scheduleStoreOpening();
             refreshStoreOperationsMetaUi();
             if (typeof reaplicarRegrasDeTempo === 'function') reaplicarRegrasDeTempo();

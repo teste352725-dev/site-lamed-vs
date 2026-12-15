@@ -84,7 +84,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 
     <!-- CSS Personalizado -->
-    <link rel="stylesheet" href="styles.css?v=20261206">
+    <link rel="stylesheet" href="styles.css?v=20261215">
 </head>
 
 <body class="antialiased">
@@ -862,6 +862,16 @@
                     </div>
                     <p id="store-operations-save-feedback" class="rounded-2xl border border-[#EFE5D8] bg-white px-4 py-3 text-sm text-gray-500">As alterações ficam salvas e continuam ativas mesmo depois de atualizar a página.</p>
                     <div class="grid gap-3 md:grid-cols-2">
+                        <label class="flex flex-col gap-2 rounded-2xl border border-[#EFE5D8] bg-white p-4 text-sm text-gray-600">
+                            <strong class="block text-[--cor-texto]">Desconto no Pix à vista (%)</strong>
+                            <input type="number" min="0" max="50" id="store-operations-pix-padrao" class="rounded-xl border border-[#E5E0D8] px-3 py-2 text-sm">
+                            <span class="text-xs text-gray-500">Vale para todas as peças. A peça pode ter o próprio valor no cadastro. Não soma com promoção.</span>
+                        </label>
+                        <label class="flex flex-col gap-2 rounded-2xl border border-[#EFE5D8] bg-white p-4 text-sm text-gray-600">
+                            <strong class="block text-[--cor-texto]">Parcelas sem juros no cartão</strong>
+                            <input type="number" min="1" max="12" id="store-operations-parcelas-padrao" class="rounded-xl border border-[#E5E0D8] px-3 py-2 text-sm">
+                            <span class="text-xs text-gray-500">Padrão de todas as peças. A peça pode ter o próprio parcelamento no cadastro.</span>
+                        </label>
                         <label class="flex items-start gap-3 rounded-2xl border border-[#EFE5D8] bg-white p-4 text-sm text-gray-600">
                             <input type="checkbox" id="store-operations-public-enabled" class="mt-1">
                             <span>
@@ -1182,11 +1192,11 @@
     </a>
 
     <script defer src="https://cdn.jsdelivr.net/npm/@splidejs/splide@4.1.4/dist/js/splide.min.js"></script>
-    <script defer src="js/app-core.js?v=20261215-pix"></script>
-    <script defer src="js/app-storefront.js?v=20261215-pix"></script>
-    <script defer src="js/app-cart-checkout.js?v=20261215-pix"></script>
-    <script defer src="js/app-account-cart.js?v=20261215-pix"></script>
-    <script defer src="js/app-operations.js?v=20261206-abertura"></script>
+    <script defer src="js/app-core.js?v=20261215-pix2"></script>
+    <script defer src="js/app-storefront.js?v=20261215-pix2"></script>
+    <script defer src="js/app-cart-checkout.js?v=20261215-pix2"></script>
+    <script defer src="js/app-account-cart.js?v=20261215-pix2"></script>
+    <script defer src="js/app-operations.js?v=20261215-pix2"></script>
     
     <script>
         const canUseServiceWorker = window.location.protocol === 'http:' || window.location.protocol === 'https:';

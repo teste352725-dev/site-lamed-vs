@@ -229,10 +229,18 @@ function faixasDeParcelamento(produto) {
         .filter((f) => f.vezes && f.ate)
         .sort((a, b) => a.ate - b.ate);
 }
-function parcelamentoEfetivo(produto, agora = Date.now()) {
+// Condições gerais de pagamento da loja (Operações da loja). A peça pode ter as próprias.
+function condicoesGeraisDaLoja() {
+    const ops = typeof storeOperationsState !== 'undefined' && storeOperationsState ? storeOperationsState : {};
+    const pix = Number.isFinite(Number(ops.pixDescontoPadrao)) ? Number(ops.pixDescontoPadrao) : 5;
+    const parcelas = Number.isFinite(Number(ops.parcelasPadrao)) ? Number(ops.parcelasPadrao) : 2;
+    return { pixDescontoPadrao: pix, parcelasPadrao: parcelas };
+}
+// Ordem: condição com prazo da peça > parcelamento normal da peça > padrão geral da loja.
+function parcelamentoEfetivo(produto, agora = Date.now(), padraoGeral = condicoesGeraisDaLoja().parcelasPadrao) {
     const faixa = faixasDeParcelamento(produto).find((f) => agora < f.ate);
     if (faixa) return faixa;
-    const padrao = vezesValidas(produto?.parcelamentoPadrao);
+    const padrao = vezesValidas(produto?.parcelamentoPadrao) || vezesValidas(padraoGeral);
     return padrao ? { vezes: padrao, ate: 0 } : null;
 }
 // Texto para a cliente: "Em até 10x sem juros no cartão" (+ prazo, se houver).
@@ -249,11 +257,19 @@ function tamanhosDaPeca(produto) {
         .map((t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 20))
         .filter(Boolean))].slice(0, 20);
 }
-// Desconto da peça no Pix à vista (combinado pelo WhatsApp). Igual ao servidor.
+// Percentual de desconto no Pix já resolvido (0 a 90). Igual ao servidor.
 function descontoPixDaPeca(produto) {
     const valor = Math.round(Number(produto?.descontoPix));
     if (!Number.isFinite(valor) || valor <= 0) return 0;
     return Math.min(90, valor);
+}
+// Desconto no Pix que vale para a peça: não soma com promoção; valor próprio da peça
+// (0 = sem Pix) ou, sem valor próprio, o padrão geral da loja. Igual ao servidor.
+function descontoPixEfetivo(produto, padraoGeral = condicoesGeraisDaLoja().pixDescontoPadrao) {
+    if (Number(produto?.desconto || 0) > 0) return 0;
+    const proprio = produto?.descontoPix;
+    const temProprio = proprio !== null && proprio !== undefined && String(proprio).trim() !== '' && Number.isFinite(Number(proprio));
+    return descontoPixDaPeca({ descontoPix: temProprio ? proprio : padraoGeral });
 }
 // Preço unitário no Pix, em centavos, com o mesmo arredondamento do servidor.
 function precoPixCentavos(precoUnitario, percentual) {
@@ -261,20 +277,36 @@ function precoPixCentavos(precoUnitario, percentual) {
     const pontos = Math.min(10000, Math.max(0, Math.round(Number(percentual || 0) * 100)));
     return Math.round((centavos * (10000 - pontos)) / 10000);
 }
-// Texto para a cliente: "ou R$ 1.992,00 à vista no Pix (20% de desconto)".
+function formatarRealSeguro(valor) {
+    return typeof formatarReal === 'function'
+        ? formatarReal(valor)
+        : `R$ ${Number(valor || 0).toFixed(2).replace('.', ',')}`;
+}
+// Preço no Pix: { percentual, valor, texto: "R$ 2.241,00 com Pix", chamada: "10% de desconto pagando com Pix" }.
 function textoPix(produto) {
-    const percentual = descontoPixDaPeca(produto);
+    const percentual = descontoPixEfetivo(produto);
     if (!percentual) return null;
     const precoCatalogo = Number(produto?.preco || 0) * (1 - Number(produto?.desconto || 0) / 100);
     const valor = precoPixCentavos(Math.round(precoCatalogo * 100) / 100, percentual) / 100;
-    const real = typeof formatarReal === 'function'
-        ? formatarReal(valor)
-        : `R$ ${valor.toFixed(2).replace('.', ',')}`;
-    return { percentual, valor, texto: `ou ${real} à vista no Pix (${percentual}% de desconto)` };
+    return {
+        percentual,
+        valor,
+        texto: `${formatarRealSeguro(valor)} com Pix`,
+        chamada: `${percentual}% de desconto pagando com Pix`
+    };
+}
+// Parcelas com valor: { vezes, texto: "5 x de R$ 498,00 sem juros", prazo }.
+function textoParcelas(produto, agora = Date.now()) {
+    const parcelas = textoParcelamento(produto, agora);
+    if (!parcelas) return null;
+    const precoCatalogo = Number(produto?.preco || 0) * (1 - Number(produto?.desconto || 0) / 100);
+    const parcela = Math.floor((precoCatalogo / parcelas.vezes) * 100) / 100;
+    return { ...parcelas, texto: `${parcelas.vezes} x de ${formatarRealSeguro(parcela)} sem juros` };
 }
 if (typeof window !== 'undefined') {
     window.textoParcelamento = textoParcelamento;
     window.textoPix = textoPix;
+    window.textoParcelas = textoParcelas;
 }
 
 function aplicarRegrasDeTempo(lista, agora = Date.now()) {
